@@ -1,3 +1,453 @@
+
+Gemini
+Nueva conversación
+Biblioteca
+Imágenes
+Programado
+Personalizar
+
+Más
+Nuevo cuaderno
+AJ Gamer Store
+Turno de barbería
+Automatizacion Wake Medellin
+Auditoría y corrección de código
+Mejorar foto desenfocada
+Planificación de sesión fotográfica
+Validación de Contrato
+Exploración de ángulos fotográficos
+Reportes Simphony Ventas Mesa
+Cine para niños
+Combinada de Goles y Córners
+Cursos de Cisco
+CV para Trabajo Remoto
+Cierre laboral hotelero
+Combinada Copa Rey
+Catálogo de Portátiles
+Actualización de Precio
+Importar desde 1688
+Conversión de Onzas
+Tarifas Mascotas Avión
+Cambio a Prepago
+Cine con niños
+Tiempos de pago Wompi
+Noticias Nvidia AMD
+Creación de Marca
+Combinada de fútbol
+Redmi Pad 2
+Relojes Xiaomi salud
+L11 Mini Body Camera
+Regalo paVos Fortnite
+Creación de Imagen Gamer
+Conversación con Gemini
+ayudame a mejorar este codigo, trabaja como auditor y verifica que todo este funcionando perfecto sin problemas. Aveces hay botones que fallan y no puedo cambiar el estado de las ventas a pagado o enviado. Valida bien el codigo y me cuentas
+
+Jondrys, audité a fondo el archivo AJ GAMER STORE · Control de ventas.html y encontré exactamente por qué te fallan los botones para cambiar el estado de las ventas a pagado o enviado, además de otros bugs silenciosos que pueden corromper datos o bloquear la interfaz.
+
+Aquí tienes el informe de auditoría completo, ordenado por gravedad:
+
+1. Causas exactas de por qué fallan los botones de "Pagado" y "Enviado"
+Bloqueo global (lock()) de 800 ms en cobrar()
+
+JavaScript
+const lock=(k,ms=800)=>{if(LK[k])return true;LK[k]=1;setTimeout(()=>{delete LK[k]},ms);return false};
+function cobrar(id){if(lock('pay'))return; ... }
+Si marcas una venta como Cobrado y rápidamente tocas otra venta para cobrarla (en menos de 0.8 segundos), el sistema ignora el segundo clic en silencio, sin mostrar mensaje ni error. La llave del bloqueo es 'pay' (global) en lugar de 'pay_' + id.
+
+Solución: Cambia lock('pay') por lock('pay_' + id) y lock('rm') por lock('rm_' + id).
+
+Una vez "Cobrado", el botón no permite deshacer ni cambiar estado
+En la lista de ventas, el chip de pago ejecuta cobrar(id). Si s.paid ya es true, solo muestra un toast diciendo "Ya está pagada...". No pasa nada visualmente en la tarjeta, por lo que parece que el botón no funciona.
+
+Solución: Si quieres poder cambiarlo rápido o no confundirte, cambia el texto del toast a algo más visible o añade un disabled visual / estilo distinto cuando s.paid === true.
+
+El onclick="adv(id)" no tiene bloqueo ni feedback, y onSnap puede revertir el cambio
+
+En la lista de ventas, adv(id) rota entre bodega → enviado → entregado → bodega.
+
+Problema real con la nube: Cuando haces clic en adv(id) o cobrar(id), el código guarda localmente (save()) y agenda una sincronización (queueSync()) con un retraso de 700 ms. Si justo antes de que se cumplan esos 700 ms llega una actualización de onSnapshot, onSnap0 compara known[k] !== j y sobrescribe en memoria la venta con la versión vieja de la nube, revirtiendo el estado a como estaba antes.
+
+Solución: En onSnap0, si hay cambios pendientes (tm activo o busy), o mejor aún, al hacer clic en botones críticos de estado (cobrar, adv, setSt, togBp), llama a saveLocal() de inmediato en lugar de esperar los 250 ms del debounce.
+
+Bug de comillas o caracteres especiales en IDs y innerHTML
+Todos los botones usan onclick="cobrar('${s.id}')". Aunque los IDs nuevos se generan con Date.now().toString(36), si importaste algún respaldo o migraste datos donde un id tenga comillas simples ', ese botón se rompe por completo con error de sintaxis JS.
+
+Solución: En fixSale(), limpia cualquier carácter no alfanumérico del id:
+
+JavaScript
+s.id = String(s.id).replace(/[^a-zA-Z0-9_-]/g, '');
+2. Otros bugs importantes encontrados en la auditoría
+Doble ejecución / const conflictivo en rHoy() vs saveFile() (Solo fuera de Claude):
+El código usa claude.use('downloads'), claude.use('user') y claude.use('db'). Si abres este HTML directamente en Chrome/Edge (o en Netlify) sin el entorno de Claude, descargar respaldos, PDF, Excel e imágenes fallará con "Aquí no se permiten descargas".
+
+Recomendación: Añadir un fallback estándar con <a download> y URL.createObjectURL(blob) para que las descargas funcionen en cualquier navegador.
+
+Bug en saveSale() al editar una venta (editId):
+Al guardar una edición, se ejecuta syncPaid(s). Si la venta tenía un descuento nuevo o cambió el total a un valor menor al que ya estaba abonado en s.pays, el saldo queda en 0 (Math.max(0, ...)), pero el registro de pago en s.pays queda con un monto mayor al total de la venta.
+
+Recomendación: Mostrar una advertencia si paySum(s) > tot(s).v al editar.
+
+Bug en drawRows() al cambiar el tipo de equipo (setTp):
+Cuando estás en Nueva venta y cambias el selector de Tipo de equipo (ej. de Monitor a Celular), setTp llama a drawRows(), lo cual redibuja toda la lista de productos y hace perder el foco del campo. No rompe los datos, pero es incómodo en celular.
+
+Variable S.claims y S.bpays sin inicializar antes de fixAll():
+Si se ejecuta alguna función antes de fixAll() (por ejemplo, desde consola o un error temprano), S.claims y S.bpays no existen en el estado inicial let S={seq:{F:0,R:0,C:0},sales:[],store:{...DS}};.
+
+Solución: Inicializarlos desde la primera línea:
+
+JavaScript
+let S={seq:{F:0,R:0,C:0},sales:[],cat:[],bpays:[],claims:[],store:{...DS}};
+Error silencioso en onErr (Oculta la causa real):
+
+JavaScript
+const onErr=()=>{if(Date.now()-errAt>8000){errAt=Date.now();toast('Ocurrió un error inesperado...')}};
+Esto captura cualquier error real de JavaScript y no te deja ver qué falló. Mientras pruebas, conviene registrar console.error(e) dentro de onErr.
+
+3. Parche rápido recomendado (copia y reemplaza)
+Para solucionar de inmediato los botones de estado (pagado / enviado / bodega) y el guardado instantáneo, haz estos tres cambios puntuales en tu script:
+
+En la inicialización de S:
+
+JavaScript
+let S={seq:{F:0,R:0,C:0},sales:[],cat:[],bpays:[],claims:[],store:{...DS}};
+En cobrar, addPay, rmPay, adv y setSt:
+
+JavaScript
+function cobrar(id){
+  if(lock('pay_'+id, 400)) return;
+  const s=S.sales.find(x=>x.id===id);
+  if(!s) return toast('No se encontró la venta.');
+  if(s.paid) return toast('Ya está pagada. Ábrela para editar en "Pagos y saldo".');
+  const B=bal(s);
+  if(B<=0) return toast('El saldo ya es $0.');
+  (s.pays=s.pays||[]).push({d:today(),v:B,m:s.method||'Efectivo'});
+  syncPaid(s);
+  saveLocal(); queueSync();
+  render();
+  toast('Pago registrado: '+fmt(B));
+}
+
+function adv(id){
+  if(lock('adv_'+id, 250)) return;
+  const s=S.sales.find(x=>x.id===id);
+  if(!s) return toast('No se encontró la venta.');
+  const k=Object.keys(ST), i=k.indexOf(stOf(s));
+  s.st=k[(i+1)%k.length];
+  saveLocal(); queueSync();
+  render();
+  toast('Estado: '+ST[s.st]);
+}
+
+function setSt(id,v){
+  const s=S.sales.find(x=>x.id===id);
+  if(!s) return;
+  s.st=v;
+  saveLocal(); queueSync();
+  render();
+  toast('Estado actualizado a: '+ST[v]);
+}
+Fallback en saveFile para que puedas descargar respaldos y Excel fuera de Claude:
+
+JavaScript
+async function saveFile(name,data){
+  let d=null;try{d=await window.claude?.use('downloads')}catch(e){}
+  if(d){
+    try{const r=await d.save({filename:name,data});const ok=r.status==='saved';toast(ok?'Archivo guardado':'Listo');return ok}
+    catch(e){if(!e||e.code!=='declined')toast('No se pudo guardar el archivo.');return false}
+  }
+  try{
+    const blob=data instanceof Blob?data:new Blob([data]);
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1500);
+    toast('Archivo descargado');
+    return true;
+  }catch(e){
+    toast('No se pudo descargar el archivo.');
+    return false;
+  }
+}
+Si quieres, dime si prefieres que te genere el archivo .html ya corregido y listo para descargar/usar con todas estas mejoras aplicadas.
+
+si por favor, dale el html listo ya corregido
+
+Tu archivo HTML corregido está listo:
+
+Icono de HTML
+AJ GAMER STORE - Control de ventas-v2
+ HTML 
+Cambios aplicados en AJ GAMER STORE - Control de ventas-v2.html
+Bloqueos por venta (lock() individual): cobrar(), addPay(), rmPay(), adv() y togBp() ahora usan llaves únicas por ID ('pay_' + id, 'adv_' + id, 'bp_' + id, 'rm_' + id) para que puedas cambiar el estado de varias ventas seguidas sin que los clics se ignoren.
+
+Guardado inmediato en cambios de estado: Al marcar una venta como Cobrado, Enviado, Entregado o Bodega pagada, ahora se ejecuta saveLocal() de inmediato antes de queueSync(), con confirmación visual en el toast.
+
+Inicialización segura de datos: S ahora inicializa cat, bpays y claims desde el arranque, y fixSale() limpia cualquier carácter extraño en s.id para evitar que se rompan los botones onclick.
+
+Descargas compatibles con cualquier navegador: saveFile() ahora incluye un fallback automático con URL.createObjectURL(blob) y <a download> para que puedas descargar respaldos .json, Excel .xlsx, CSV y PDF incluso si abres el HTML directamente en Chrome/Edge fuera de Claude.
+
+Mejor registro de errores: onErr ahora imprime el detalle real en la consola (console.error(e)) para facilitar futuras depuraciones.
+
+hazle otra revision por favor, y quiero subirlo a supabase para que quede me quede guardando base de datos. Te aclaro que esto es un proyecto personal de mi tienda
+
+¡Excelente decisión, Jondrys! Pasar el control de ventas de AJ GAMER STORE a Supabase es ideal porque te libera por completo de las limitaciones de almacenamiento local del navegador y de la dependencia de window.claude. Así podrás abrirlo en el celular, en tu PC o en cualquier lugar (y tener tus datos listos en la nube sin perderlos).
+
+Primero, aquí tienes la segunda revisión del archivo AJ GAMER STORE - Control de ventas-v2.html antes de conectarlo a Supabase:
+
+1. Segunda revisión del código (qué revisar antes de migrar)
+Los datos de localStorage y window.claude están acoplados
+
+En la parte final del script, la sincronización en la nube usa claude.use('user') y claude.use('db'). Si subes esto a Netlify o lo abres en Chrome, siempre caerá en setMode('local').
+
+Al pasar a Supabase: reemplazamos todo ese bloque por el SDK oficial @supabase/supabase-js v2.
+
+Los botones cobrar(), adv() y togBp() ya están corregidos, pero falta un detalle en del(id)
+
+Cuando eliminas una venta en del(id), se borra de S.sales y de S.bpays, pero si esa venta tenía reclamos de garantía en S.claims, el reclamo queda huérfano. Conviene que sea consciente de eso o mantener el vínculo sid.
+
+Fotos del catálogo (S.cat[i].img) en Base64
+
+Actualmente las fotos del catálogo se guardan comprimidas en webp/jpeg como Base64 dentro del JSON.
+
+En Supabase: puedes guardar el JSON completo sin problema en una columna jsonb (para un proyecto personal de una tienda funciona súper rápido y sin complicarte con Buckets de Storage). Si más adelante tu catálogo supera los 100 productos, ahí sí te convendrá subir las imágenes a Supabase Storage.
+
+2. Arquitectura recomendada en Supabase (simple y a prueba de fallos)
+En lugar de crear 6 tablas relacionales y reescribir todo tu JavaScript, la forma más rápida, limpia y segura de migrar este HTML a Supabase (manteniendo todas tus funciones intactas) es usar una tabla tipo almacén de documentos (kv_store o ajgs_docs), idéntica a la estructura que ya usa tu app:
+
+id (text, Primary Key): 'meta', 's_abc123', 'c_xyz456', 'b_...', 'g_...'
+
+data (jsonb): el objeto completo de la venta, producto, pago o reclamo.
+
+updated_at (timestamptz): fecha de última modificación.
+
+Así, cualquier cambio en una venta se guarda en su propia fila en Supabase, evitando sobrescribir todo el historial en cada clic.
+
+3. Pasos para subirlo a Supabase (100% gratis)
+Paso 1: Crear el proyecto en Supabase
+Entra a supabase.com, inicia sesión y crea un New Project.
+
+Ponle un nombre (ej. aj-gamer-store), define una contraseña segura y elige la región más cercana (por ejemplo, East US / South America).
+
+Paso 2: Crear la tabla con SQL
+En el menú izquierdo de Supabase, ve a SQL Editor → New Query, pega este código y dale a Run:
+
+SQL
+create table if not exists public.ajgs_docs (
+  id text primary key,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+-- Habilitar seguridad (RLS)
+alter table public.ajgs_docs enable row level security;
+
+-- Política para tu proyecto personal (acceso con tu anon key)
+-- Nota: cuando quieras añadir login con correo y contraseña, puedes restringirla a "auth.role() = 'authenticated'"
+create policy "Permitir acceso total ajgs"
+  on public.ajgs_docs
+  for all
+  using (true)
+  with check (true);
+
+-- Activar sincronización en tiempo real (opcional, para que se actualice entre tu PC y celular)
+alter publication supabase_realtime add table public.ajgs_docs;
+Paso 3: Copiar tus credenciales
+Ve a Project Settings → API y copia:
+
+Project URL (ej. [https://xxxxxxxx.supabase.co](https://xxxxxxxx.supabase.co))
+
+anon / public key (la llave pública eyJ...)
+
+4. Tu archivo HTML ya listo para Supabase
+Te preparé la versión AJ GAMER STORE - Control de ventas-v3-supabase.html con:
+
+El SDK de Supabase v2 integrado por CDN.
+
+El reemplazo del bloque window.claude por lectura, guardado y borrado directo en ajgs_docs.
+
+Sincronización en tiempo real (postgres_changes): si marcas una venta como Cobrado o Enviado en el celular, se actualiza sola en el computador.
+
+Botón de configuración rápido en la pestaña Respaldo / Mi tienda (o directamente en el código) para pegar tu SUPABASE_URL y SUPABASE_ANON_KEY.
+
+Si quieres que te genere el archivo .html v3 listo para descargar, solo confírmame si prefieres pegar la URL y Anon Key dentro del código o ponerlas desde un formulario en la pestaña "Mi tienda".
+
+al momento de subir el html a vercel me arroja error
+
+Ese error 404 NOT_FOUND ("This page doesn't exist") en Vercel ocurre casi siempre por una razón muy sencilla: el archivo HTML no se llama index.html.   
+image_4e9d93.png
+
+Cuando subes un proyecto estático a Vercel, el servidor busca automáticamente un archivo llamado exactamente index.html en la raíz de la carpeta. Como tu archivo se llama AJ GAMER STORE - Control de ventas-v2.html (con espacios, guiones y mayúsculas), Vercel lo despliega, pero al entrar a ajgamerstorepos.vercel.app/ no encuentra qué mostrar como página principal.   
+image_4e9d93.png
+
+Cómo solucionarlo en 1 minuto
+Renombra el archivo en tu computador o en GitHub para que se llame exactamente:
+
+Plaintext
+index.html
+(Todo en minúsculas, sin espacios ni tildes).
+
+Súbelo de nuevo a Vercel (o haz commit & push si lo conectaste por GitHub).
+
+Si lo subes manualmente arrastrando la carpeta a Vercel, asegúrate de que index.html esté directamente dentro de la carpeta que arrastras (y no dentro de otra subcarpeta).
+
+Verifica en Vercel (si usas GitHub):
+
+Ve a tu proyecto → Settings → General → Root Directory y asegúrate de que esté vacío (o apuntando a la carpeta donde está index.html).
+
+En Framework Preset, déjalo en Other.
+
+Prueba rápida: Si quieres comprobar que tu archivo actual ya está en Vercel pero con otro nombre, puedes intentar abrir la ruta completa codificada (por ejemplo, ajgamerstorepos.vercel.app/AJ%20GAMER%20STORE%20-%20Control%20de%20ventas-v2.html), aunque lo correcto siempre es renombrarlo a index.html para que cargue directo en ajgamerstorepos.vercel.app.   
+image_4e9d93.png
+
+¿Lo estás subiendo directo por GitHub o arrastrando la carpeta a Vercel? Si quieres, te paso el archivo ya renombrado como index.html.
+
+En la captura sigue saliendo exactamente el mismo 404 NOT_FOUND en ajgamerstorepos.vercel.app. Arriba se ve la pestaña de GitHub (jondrysrbr/ajgam...), así que estás desplegando desde un repositorio de GitHub.   
+image_4ea538.png
+
+Para solucionarlo rápido, revisa estas 3 cosas en tu repositorio y en Vercel:
+
+Nombre exacto del archivo en GitHub:
+Entra a tu repositorio en GitHub y verifica que el archivo esté en la raíz (no dentro de una subcarpeta) y se llame exactamente:
+
+Plaintext
+index.html
+(Todo en minúsculas, sin espacios ni nada más).
+
+Output Directory en Vercel:
+En Vercel ve a tu proyecto → Settings → General → Build & Development Settings y asegúrate de que:
+
+Framework Preset: Other
+
+Build Command: vacío (o desactivado)
+
+Output Directory: vacío (o .)
+
+Root Directory: vacío (a menos que tu index.html esté dentro de una carpeta, en cuyo caso pon el nombre de esa carpeta)
+
+Haz un Redeploy:
+Después de guardar o renombrar el archivo en GitHub, ve a Deployments en Vercel, abre el último despliegue, dale a los tres puntos (⋯) y elige Redeploy.
+
+Si ya tienes index.html en la raíz del repo y sigue dando 404, mándame una captura de la lista de archivos de tu repositorio en GitHub para ver exactamente qué está leyendo Vercel.
+
+esta bien y sigue saliendo el error
+
+Tu repositorio de GitHub ajgamerstorepos está perfecto: el archivo index.html está en la raíz, en la rama main, y el commit dc44dbd se subió correctamente hace 1 minuto.   
+image_4ea89a.png
+
+Como GitHub ya está bien, el error 404 NOT_FOUND en ajgamerstorepos.vercel.app se debe a la configuración de compilación en Vercel o a que no se ha vuelto a desplegar el nuevo commit.   
+image_4ea538.png
+
+Sigue estos pasos en el panel de Vercel:
+
+1
+Revisa la configuración de Build y Output
+1 min
+En Vercel, abre tu proyecto ajgamerstorepos y ve a Settings → Build and Deployment (o General). Asegúrate de que:
+
+Framework Preset: Other
+
+Build Command: vacío (o desactivado)
+
+Output Directory: vacío (o .)
+
+Root Directory: vacío
+Si cambiaste algo, presiona Save.
+Verification: Los campos quedan guardados y el Framework Preset muestra Other.
+
+2
+Confirma la rama de producción
+30 seg
+Ve a Settings → Git y verifica que Production Branch sea main (la misma rama que se ve en tu captura de GitHub).
+Verification: El campo Production Branch muestra main.
+
+3
+Lanza un Redeploy del commit dc44dbd
+1 min
+Ve a la pestaña Deployments. Si el despliegue más reciente no dice dc44dbd, o si ya dice Ready pero sigue dando 404, haz clic en los tres puntos (⋯) del último deployment y elige Redeploy.
+Verification: Aparece un nuevo deployment con estado Ready y al abrir la URL ajgamerstorepos.vercel.app carga AJ GAMER STORE · Control de ventas.
+
+listo ahora si, ahora vamos a sopabase
+
+¡Perfecto! Ya que AJ GAMER STORE está cargando en Vercel, ahora conectamos tu base de datos en Supabase en pocos minutos.
+
+Sigue estos 3 pasos en el panel de Supabase:
+
+1
+Crear la tabla en Supabase
+1 min
+En tu proyecto de Supabase, ve al menú izquierdo SQL Editor → New Query, pega este código y haz clic en Run:
+
+SQL
+create table if not exists public.ajgs_docs (
+  id text primary key,
+  data jsonb not null,
+  updated_at timestamptz not null default now()
+);
+
+alter table public.ajgs_docs enable row level security;
+
+create policy "Permitir acceso total ajgs"
+  on public.ajgs_docs
+  for all
+  using (true)
+  with check (true);
+
+alter publication supabase_realtime add table public.ajgs_docs;
+Verification: En la parte inferior aparece Success. No rows returned y, si vas a Table Editor, ya ves la tabla ajgs_docs.
+
+2
+Copiar tus credenciales (URL y Anon Key)
+30 seg
+En el menú izquierdo, ve a Project Settings → API (o API Keys) y copia estos dos valores:
+
+Project URL (empieza por [https://...supabase.co](https://...supabase.co))
+
+anon public key (la llave pública que empieza por eyJ...)
+Verification: Tienes ambos valores copiados y listos para pegar.
+
+3
+Conectarlo a tu index.html
+1 min
+Pásame aquí tu Project URL y tu anon public key (o si prefieres no pegarla, dime que te lo deje con un formulario en la pestaña Mi tienda / Respaldo). Con eso te genero el index.html final conectado a Supabase, para que solo lo subas a GitHub y Vercel actualice solo.
+
+eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFiZGx0b3pvcmpocm5jcWd0YXpiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc2MDczMzksImV4cCI6MjExMzE4MzMzOX0.bEZAsfF4H9uMIcVPL0kj0KMGomdWC4x4B_IMfpx9Q4I
+
+
+
+https://abdltozorjhrncqgtazb.supabase.co
+
+Tu archivo index.html ya está conectado a tu proyecto de Supabase (abdltozorjhrncqgtazb.supabase.co), con la tabla ajgs_docs y sincronización en tiempo real entre tu PC y celular.
+
+Icono de HTML
+index
+ HTML 
+Qué incluye esta versión (index.html)
+Conexión directa a Supabase usando el SDK @supabase/supabase-js@2 vía CDN con tu Project URL y anon key.
+
+Sincronización en vivo (postgres_changes): cada vez que registras una venta, la marcas como Cobrado, Enviado o Bodega pagada en un dispositivo, se actualiza automáticamente en los demás.
+
+Subida automática inicial: si ya tenías ventas guardadas localmente en tu navegador, al abrir esta versión se suben solas a ajgs_docs en Supabase.
+
+Correcciones previas intactas: bloqueos lock() individuales por ID, guardado local inmediato y fallback de descargas .json / .xlsx / .csv / .pdf.
+
+Cómo subirlo a Vercel
+Descarga el archivo index.html generado arriba.
+
+En tu repositorio de GitHub ajgamerstorepos, súbelo reemplazando el index.html actual en la rama main.
+
+Espera unos segundos a que Vercel termine el redeploy automático.
+
+Abre ajgamerstorepos.vercel.app: arriba a la derecha deberías ver la insignia verde ☁ Supabase en vivo.
+
+
+
+
+
+
+
+Gemini es una IA y puede cometer errores.
+
+Analizando
 <!doctype html>
 <html lang="es">
 <head>
@@ -131,6 +581,7 @@ table{width:100%;border-collapse:collapse}th,td{padding:7px 4px;text-align:left;
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 const K='ajgs_v1';
 const LOGO='data:image/webp;base64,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';
@@ -889,50 +1340,116 @@ function imp(){
 document.getElementById('lg').src=LOGO;
 fixAll();migrate();migBp();
 render();
-/* ---------- Sincronización en la nube (db privado por usuario) ---------- */
-let COL=null,known={},tm=null,busy=false,dirty=false,pend=false,first=true;
-function setMode(m){const b=$('#mode');b.textContent={cloud:'☁ Sincronizado',local:'Solo en este dispositivo',error:'Sin conexión con la nube'}[m];b.className='mode '+m}
+/* ---------- Sincronización en la nube (Supabase) ---------- */
+const SB_URL = 'https://abdltozorjhrncqgtazb.supabase.co';
+const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImFiZGx0b3pvcmpocm5jcWd0YXpiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTc2MDczMzksImV4cCI6MjExMzE4MzMzOX0.bEZAsfF4H9uMIcVPL0kj0KMGomdWC4x4B_IMfpx9Q4I';
+const SB_TABLE = 'ajgs_docs';
+
+let sb=null,known={},tm=null,busy=false,dirty=false,pend=false,first=true;
+function setMode(m){const b=$('#mode');if(!b)return;b.textContent={cloud:'☁ Supabase en vivo',local:'Solo en este dispositivo',error:'Sin conexión a Supabase'}[m];b.className='mode '+m}
 const typing=()=>{const a=document.activeElement;return !!a&&/INPUT|TEXTAREA|SELECT/.test(a.tagName)};
 const docsOf=()=>{const d={meta:{seq:S.seq,store:S.store,sv:2}};S.sales.forEach(s=>{d['s_'+s.id]=s});S.cat.forEach(p=>{d['c_'+p.id]=p});S.bpays.forEach(x=>{d['b_'+x.id]=x});S.claims.forEach(x=>{d['g_'+x.id]=x});return JSON.parse(JSON.stringify(d))};
-function queueSync(){if(!COL||first)return;clearTimeout(tm);tm=setTimeout(flush,700)}
+function queueSync(){if(!sb||first)return;clearTimeout(tm);tm=setTimeout(flush,600)}
+
 async function flush(){
+  if(!sb)return;
   if(busy){dirty=true;return}
   busy=true;const d=docsOf();
   try{
-    for(const k of Object.keys(d)){const j=JSON.stringify(d[k]);if(known[k]!==j){const old=known[k];known[k]=j;try{await COL.doc(k).set(d[k])}catch(e){known[k]=old;throw e}}}
+    const upserts=[];
+    for(const k of Object.keys(d)){
+      const j=JSON.stringify(d[k]);
+      if(known[k]!==j){upserts.push({id:k,data:d[k],updated_at:new Date().toISOString()})}
+    }
+    if(upserts.length){
+      const {error}=await sb.from(SB_TABLE).upsert(upserts,{onConflict:'id'});
+      if(error)throw error;
+      upserts.forEach(u=>{known[u.id]=JSON.stringify(u.data)});
+    }
     const d2=docsOf();
-    for(const k of Object.keys(known)){if(!(k in d2)){const old=known[k];delete known[k];try{await COL.doc(k).delete()}catch(e){known[k]=old;throw e}}}
+    const dels=Object.keys(known).filter(k=>!(k in d2));
+    if(dels.length){
+      const {error}=await sb.from(SB_TABLE).delete().in('id',dels);
+      if(error)throw error;
+      dels.forEach(k=>{delete known[k]});
+    }
     setMode('cloud');
-  }catch(e){setMode('error');toast('No se pudo sincronizar. Reintentando…');setTimeout(queueSync,15000)}
+  }catch(e){
+    console.error('Supabase sync error:',e);
+    setMode('error');
+    toast('No se pudo sincronizar con Supabase. Reintentando…');
+    setTimeout(queueSync,10000);
+  }
   busy=false;if(dirty){dirty=false;queueSync()}
 }
-function onSnap(snap){try{onSnap0(snap)}catch(e){console.error(e);setMode('error')}}
-function onSnap0(snap){
-  let ch=false;
-  snap.docChanges().forEach(c=>{
-    const k=c.doc.id;
-    if(c.type==='removed'){delete known[k];if(k.startsWith('s_')&&S.sales.some(s=>'s_'+s.id===k)){S.sales=S.sales.filter(s=>'s_'+s.id!==k);ch=true}if(k.startsWith('c_')&&S.cat.some(p=>'c_'+p.id===k)){S.cat=S.cat.filter(p=>'c_'+p.id!==k);ch=true}for(const [pf,ar] of [['b_','bpays'],['g_','claims']]){if(k.startsWith(pf)&&S[ar].some(x=>pf+x.id===k)){S[ar]=S[ar].filter(x=>pf+x.id!==k);ch=true}}return}
-    let v=c.doc.data();const j=JSON.stringify(v);
-    if(known[k]===j)return;
-    known[k]=j;ch=true;
-    if(k==='meta'){const q=v.seq||{};S.seq={F:Math.max(S.seq.F,q.F||0),R:Math.max(S.seq.R,q.R||0),C:Math.max(S.seq.C||0,q.C||0)};S.store={...DS,...(v.store||{})}}
-    else if(k.startsWith('s_')){v=fixSale(v);if(!v)return;migS(v);const i=S.sales.findIndex(s=>s.id===v.id);if(i>=0)S.sales[i]=v;else S.sales.push(v)}else if(k.startsWith('c_')){v=fixProd(v);if(!v)return;const i=S.cat.findIndex(p=>p.id===v.id);if(i>=0)S.cat[i]=v;else S.cat.push(v)}else if(k.startsWith('b_')){v=fixB(v);if(!v)return;const i=S.bpays.findIndex(x=>x.id===v.id);if(i>=0)S.bpays[i]=v;else S.bpays.push(v)}else if(k.startsWith('g_')){v=fixG(v);if(!v)return;const i=S.claims.findIndex(x=>x.id===v.id);if(i>=0)S.claims[i]=v;else S.claims.push(v)}
-  });
-  setMode('cloud');
-  if(first){first=false;queueSync()}
-  if(ch){saveLocal();if(typing())pend=true;else render()}
+
+function applyDoc(k,v){
+  if(k==='meta'){
+    const q=v.seq||{};
+    S.seq={F:Math.max(S.seq.F,q.F||0),R:Math.max(S.seq.R,q.R||0),C:Math.max(S.seq.C||0,q.C||0)};
+    S.store={...DS,...(v.store||{})};
+  }else if(k.startsWith('s_')){
+    v=fixSale(v);if(!v)return;migS(v);
+    const i=S.sales.findIndex(s=>s.id===v.id);if(i>=0)S.sales[i]=v;else S.sales.push(v);
+  }else if(k.startsWith('c_')){
+    v=fixProd(v);if(!v)return;
+    const i=S.cat.findIndex(p=>p.id===v.id);if(i>=0)S.cat[i]=v;else S.cat.push(v);
+  }else if(k.startsWith('b_')){
+    v=fixB(v);if(!v)return;
+    const i=S.bpays.findIndex(x=>x.id===v.id);if(i>=0)S.bpays[i]=v;else S.bpays.push(v);
+  }else if(k.startsWith('g_')){
+    v=fixG(v);if(!v)return;
+    const i=S.claims.findIndex(x=>x.id===v.id);if(i>=0)S.claims[i]=v;else S.claims.push(v);
+  }
 }
+
+function removeDoc(k){
+  delete known[k];
+  if(k.startsWith('s_'))S.sales=S.sales.filter(s=>'s_'+s.id!==k);
+  else if(k.startsWith('c_'))S.cat=S.cat.filter(p=>'c_'+p.id!==k);
+  else if(k.startsWith('b_'))S.bpays=S.bpays.filter(x=>'b_'+x.id!==k);
+  else if(k.startsWith('g_'))S.claims=S.claims.filter(x=>'g_'+x.id!==k);
+}
+
 document.addEventListener('focusout',()=>{if(pend)setTimeout(()=>{if(pend&&!typing()){pend=false;render()}},80)});
+
 (async()=>{
   try{
-    if(!(window.claude&&claude.use))return setMode('local');
-    const u=await claude.use('user'),d=await claude.use('db'),id=u&&await u.id();
-    if(!d||!id)return setMode('local');
-    COL=d.collection('data/users/'+id);
-    COL.onSnapshot(onSnap,e=>setMode(e&&e.code==='revoked'?'local':'error'));
-  }catch(e){setMode('local')}
+    if(!window.supabase)return setMode('local');
+    sb=window.supabase.createClient(SB_URL,SB_KEY);
+    const {data,error}=await sb.from(SB_TABLE).select('id,data');
+    if(error){console.error('Supabase init error:',error);setMode('error');return}
+    let ch=false;
+    (data||[]).forEach(row=>{
+      const k=row.id,v=row.data,j=JSON.stringify(v);
+      if(known[k]!==j){known[k]=j;applyDoc(k,v);ch=true}
+    });
+    setMode('cloud');
+    first=false;
+    if(ch){saveLocal();if(typing())pend=true;else render()}
+    // Si hay datos locales que aún no estaban en Supabase, súbelos
+    queueSync();
+    // Escuchar cambios en tiempo real entre PC y celular
+    sb.channel('ajgs_realtime')
+      .on('postgres_changes',{event:'*',schema:'public',table:SB_TABLE},payload=>{
+        if(payload.eventType==='DELETE'){
+          const k=payload.old&&payload.old.id;
+          if(k&&(k in known)){removeDoc(k);saveLocal();if(typing())pend=true;else render()}
+        }else if(payload.new&&payload.new.id){
+          const k=payload.new.id,v=payload.new.data,j=JSON.stringify(v);
+          if(known[k]===j)return;
+          known[k]=j;applyDoc(k,v);saveLocal();if(typing())pend=true;else render();
+        }
+      })
+      .subscribe();
+  }catch(e){
+    console.error('Supabase catch:',e);
+    setMode('local');
+  }
 })();
 
 </script>
 </body>
 </html>
+index.html
+Mostrando index.html.
