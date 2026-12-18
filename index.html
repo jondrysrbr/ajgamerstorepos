@@ -307,7 +307,7 @@ function rDoc(s){
   <button onclick="openL('${s.id}','mail')">Enviar por correo</button>
   <button class="pri" onclick="mkPdf('${s.id}')">Descargar PDF</button><button onclick="cp('${s.id}')">Copiar texto</button></div>
   <div class="card"><div class="grid"><label>WhatsApp del cliente<input type="tel" value="${esc(c.phone)}" oninput="ec('${s.id}','phone',this.value)"></label><label>Correo del cliente<input type="email" value="${esc(c.email)}" oninput="ec('${s.id}','email',this.value)"></label></div></div>
-  ${s.type==='C'?'':payCard(s)+bodCard(s)+envCard(s)+serCard(s)}
+  ${s.type==='C'?'':payCard(s)+envCard(s)+serCard(s)}
   <article id="doc">
   <div class="dh"><img src="${LOGO}" alt=""><div class="ti"><b>${esc(st.name)}</b><span>${esc(st.owner)}${st.nit?' · RUT '+esc(st.nit):''}</span><span>${[st.phone,st.email].filter(Boolean).map(esc).join(' · ')}</span><span>${esc(st.addr)}</span></div><div class="nm"><b>${ttl(s)}</b><small>${dt}</small></div></div>
   <div class="ln"></div>
