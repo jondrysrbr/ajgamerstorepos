@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>AJ GAMER STORE · Control de ventas</title>
+<meta name="theme-color" content="#5b3fd6">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="AJ Gamer Store">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="manifest" href="data:application/manifest+json;charset=utf-8,%7B%22name%22%3A%20%22AJ%20GAMER%20STORE%20%5Cu00b7%20Control%20de%20ventas%22%2C%20%22short_name%22%3A%20%22AJ%20Gamer%20Store%22%2C%20%22start_url%22%3A%20%22.%22%2C%20%22display%22%3A%20%22standalone%22%2C%20%22background_color%22%3A%20%22%2310121d%22%2C%20%22theme_color%22%3A%20%22%235b3fd6%22%2C%20%22description%22%3A%20%22Control%20interno%20de%20ventas%2C%20cotizaciones%2C%20gastos%20y%20cat%5Cu00e1logo%20-%20AJ%20GAMER%20STORE%22%7D">
+
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Rajdhani:wght@600;700&display=swap" media="print" onload="this.media='all'">
 <style>
@@ -870,11 +877,11 @@ function rSum(){
 /* ---------- Respaldo ---------- */
 function rBak(){
   return `<section class="card"><h2>Respaldo y exportación</h2>
-  <p class="muted" style="margin:0 0 10px">${S.store.lbak?'Último respaldo en archivo: '+fdd(S.store.lbak)+'.':'Aún no has descargado un respaldo en archivo.'} Tus datos viven en tu cuenta de Claude; el archivo es tu copia de seguridad personal e incluye las fotos del catálogo.</p>
+  <p class="muted" style="margin:0 0 10px">${S.store.lbak?'Último respaldo en archivo: '+fdd(S.store.lbak)+'.':'Aún no has descargado un respaldo en archivo.'} Tus datos se sincronizan con Supabase y se guardan localmente en tu navegador; el archivo es tu copia de seguridad personal e incluye las fotos del catálogo.</p>
   <div class="bar"><button class="pri" onclick="dlBackup()">Descargar respaldo (.json)</button><label class="btn" style="margin:0;cursor:pointer">Restaurar desde archivo<input type="file" accept=".json,application/json" style="display:none" onchange="loadBackup(this)"></label></div>
   ${window._rst?`<div class="card" style="margin:10px 0 0;border-color:var(--wr)"><b>Archivo cargado:</b> ${window._rst.sales.length} ventas y ${(window._rst.cat||[]).length} productos. Restaurar reemplaza todos los datos actuales.<div class="bar" style="margin:10px 0 0"><button class="danger" onclick="applyRestore()">Sí, restaurar</button><button onclick="window._rst=null;render()">Cancelar</button></div></div>`:''}</section>
-  <section class="card"><h3 style="margin-top:0">Exportar para tu contador</h3><p class="muted" style="margin:0 0 10px">Ventas por producto, pagos, gastos, clientes y catálogo, en hojas separadas.</p><div class="bar"><button class="pri" onclick="expXlsx()">Exportar a Excel (.xlsx)</button><button onclick="expCsv()">Solo ventas (.csv)</button></div></section>
-  <section class="card"><h2>Copia en texto (sin fotos)</h2><p class="muted">Con la insignia verde de arriba, tus datos están en tu cuenta y los ves igual en el celular y en el computador. Si dice “Solo en este dispositivo”, los datos quedan solo en este navegador: copia el respaldo con frecuencia y guárdalo en un lugar seguro. Las fotos del catálogo no van en el respaldo: quedan guardadas en tu cuenta.</p>
+  <section class="card"><h3 style="margin-top:0">Exportar cierre mensual</h3><p class="muted" style="margin:0 0 10px">Ventas por producto, pagos, gastos, clientes y catálogo, en hojas separadas.</p><div class="bar"><button class="pri" onclick="expXlsx()">Exportar a Excel (.xlsx)</button><button onclick="expCsv()">Solo ventas (.csv)</button></div></section>
+  <section class="card"><h2>Copia en texto (sin fotos)</h2><p class="muted">Con la insignia verde de arriba, tus datos están sincronizados en Supabase y los ves igual en el celular y en el computador. Si dice “Solo en este dispositivo”, los datos quedan solo en este navegador: copia el respaldo con frecuencia y guárdalo en un lugar seguro. Las fotos del catálogo no van en el respaldo: quedan guardadas en Supabase.</p>
   <label>Copia de seguridad<textarea id="exp" readonly>${esc(JSON.stringify(S,(k,v)=>k==='img'?undefined:v))}</textarea></label>
   <div class="bar" style="margin-top:8px"><button onclick="cpExp()">Copiar respaldo</button></div>
   <h3>Restaurar</h3><label>Pega aquí un respaldo<textarea id="imp"></textarea></label>
@@ -999,5 +1006,292 @@ document.addEventListener('focusout',()=>{if(pend)setTimeout(()=>{if(pend&&!typi
 })();
 
 </script>
+
+<style>
+#ajpro-bar{position:fixed;bottom:calc(14px + env(safe-area-inset-bottom,0px));right:14px;z-index:9990;display:flex;gap:8px;align-items:center}
+.ajpro-fab{background:var(--ac);color:#fff;border:none;border-radius:999px;padding:10px 14px;font:600 13px/1 system-ui,-apple-system,sans-serif;box-shadow:0 6px 20px rgba(0,0,0,.28);cursor:pointer;display:flex;align-items:center;gap:6px;transition:transform .12s ease}
+.ajpro-fab:active{transform:scale(.96)}
+.ajpro-fab.alt{background:var(--sf);color:var(--tx);border:1px solid var(--bd)}
+#ajpro-ov{position:fixed;inset:0;background:rgba(10,12,24,.58);backdrop-filter:blur(4px);z-index:9995;display:none;align-items:center;justify-content:center;padding:14px}
+#ajpro-ov.open{display:flex}
+#ajpro-modal{background:var(--sf);color:var(--tx);border:1px solid var(--bd);border-radius:16px;width:100%;max-width:680px;max-height:88vh;display:flex;flex-direction:column;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.4)}
+.ajpro-hd{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid var(--bd)}
+.ajpro-hd h3{margin:0;font-size:16px;font-family:Rajdhani,system-ui,sans-serif;letter-spacing:.3px}
+.ajpro-tabs{display:flex;gap:6px;padding:8px 16px;border-bottom:1px solid var(--bd);overflow-x:auto}
+.ajpro-tab{background:transparent;border:1px solid var(--bd);color:var(--mt);padding:6px 11px;border-radius:999px;font:600 12px/1 system-ui,sans-serif;cursor:pointer;white-space:nowrap}
+.ajpro-tab.on{background:var(--ac);border-color:var(--ac);color:#fff}
+.ajpro-bd{padding:14px 16px;overflow-y:auto;flex:1}
+.ajpro-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+.ajpro-inp{flex:1;min-width:140px;padding:8px 10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif}
+.ajpro-card{border:1px solid var(--bd);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:var(--bg)}
+.ajpro-kpi{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:12px}
+.ajpro-kpi>div{background:var(--bg);border:1px solid var(--bd);border-radius:10px;padding:10px}
+.ajpro-kpi small{color:var(--mt);display:block;font-size:11px;margin-bottom:2px}
+.ajpro-kpi b{font-size:15px}
+.ajpro-btn{background:var(--ac);color:#fff;border:none;border-radius:8px;padding:7px 11px;font:600 12px/1 system-ui,sans-serif;cursor:pointer}
+.ajpro-btn.sec{background:var(--sf);color:var(--tx);border:1px solid var(--bd)}
+.ajpro-btn.wa{background:#14733a;color:#fff}
+.ajpro-btn.del{background:transparent;color:var(--er);border:1px solid var(--bd);padding:5px 8px}
+.ajpro-muted{color:var(--mt);font-size:12px}
+.ajpro-stock{display:inline-flex;align-items:center;gap:6px}
+</style>
+
+<div id="ajpro-bar">
+  <button class="ajpro-fab alt" onclick="ajProOpen('search')" title="Buscar venta, cliente, serial o producto">🔎 Buscar</button>
+  <button class="ajpro-fab" onclick="ajProOpen('gastos')" title="Gastos, TRM, Stock y Cierre">⚡ Herramientas</button>
+</div>
+
+<div id="ajpro-ov" onclick="if(event.target===this)ajProClose()">
+  <div id="ajpro-modal">
+    <div class="ajpro-hd">
+      <h3>AJ GAMER STORE · Panel Interno Pro</h3>
+      <button class="ajpro-btn sec" onclick="ajProClose()">✕</button>
+    </div>
+    <div class="ajpro-tabs">
+      <button class="ajpro-tab" data-t="search" onclick="ajProTab('search')">🔎 Buscador</button>
+      <button class="ajpro-tab" data-t="gastos" onclick="ajProTab('gastos')">💸 Gastos y Neto</button>
+      <button class="ajpro-tab" data-t="trm" onclick="ajProTab('trm')">💵 TRM / Márgenes</button>
+      <button class="ajpro-tab" data-t="stock" onclick="ajProTab('stock')">📦 Stock</button>
+    </div>
+    <div class="ajpro-bd" id="ajpro-body"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const LS_EXP = 'ajgs_gastos_v1';
+  const LS_TRM = 'ajgs_trm_v1';
+  const WA_PAY_TEXT = 'Medios de pago AJ GAMER STORE:\\n• Bancolombia Ahorros: 00100087472\\n• Nequi: 3028652615\\n• NuBank: @BIA416';
+  let curTab = 'search';
+
+  function fmt(n){ return '$' + Math.round(Number(n)||0).toLocaleString('es-CO'); }
+  function escH(s){ return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+  function getExp(){ try{ return JSON.parse(localStorage.getItem(LS_EXP)||'[]'); }catch(e){ return []; } }
+  function setExp(a){ localStorage.setItem(LS_EXP, JSON.stringify(a)); }
+  function getTrm(){ return Number(localStorage.getItem(LS_TRM)) || 4000; }
+  function setTrm(v){ localStorage.setItem(LS_TRM, String(Number(v)||4000)); }
+  function curMonth(){ return (typeof today==='function'?today():new Date().toISOString().slice(0,10)).slice(0,7); }
+
+  window.ajProOpen = function(tab){
+    curTab = tab || 'search';
+    document.getElementById('ajpro-ov').classList.add('open');
+    ajProTab(curTab);
+  };
+  window.ajProClose = function(){
+    document.getElementById('ajpro-ov').classList.remove('open');
+  };
+  window.ajProTab = function(t){
+    curTab = t;
+    document.querySelectorAll('.ajpro-tab').forEach(b=>b.classList.toggle('on', b.dataset.t===t));
+    renderBody();
+  };
+
+  function renderBody(){
+    const el = document.getElementById('ajpro-body');
+    if(!el) return;
+    const Sref = window.S || {sales:[], cat:[]};
+
+    if(curTab==='search'){
+      el.innerHTML = `
+        <div class="ajpro-row">
+          <input id="ajpro-q" class="ajpro-inp" placeholder="Buscar por cliente, producto, serial/IMEI o número..." oninput="ajProSearch(this.value)" autofocus>
+        </div>
+        <div id="ajpro-res"></div>`;
+      window.ajProSearch('');
+    } else if(curTab==='gastos'){
+      const m = curMonth();
+      const exps = getExp().filter(x=>(x.date||'').startsWith(m));
+      const totalExp = exps.reduce((a,b)=>a+(Number(b.amount)||0),0);
+      const salesM = (Sref.sales||[]).filter(s=>s.type!=='C' && (s.date||'').startsWith(m));
+      let grossProfit = 0, totalRev = 0;
+      salesM.forEach(s=>{
+        totalRev += (s.items||[]).reduce((a,i)=>a+(Number(i.qty)||1)*(Number(i.price)||0),0) - (Number(s.disc)||0);
+        if(typeof profit==='function') grossProfit += profit(s);
+        else {
+          const c = (s.items||[]).reduce((a,i)=>a+(Number(i.qty)||1)*(Number(i.cost)||0),0);
+          const rev = (s.items||[]).reduce((a,i)=>a+(Number(i.qty)||1)*(Number(i.price)||0),0) - (Number(s.disc)||0);
+          grossProfit += (rev - c);
+        }
+      });
+      const net = grossProfit - totalExp;
+      el.innerHTML = `
+        <div class="ajpro-kpi">
+          <div><small>Ventas (${m})</small><b>${fmt(totalRev)}</b></div>
+          <div><small>Utilidad bruta</small><b>${fmt(grossProfit)}</b></div>
+          <div><small>Gastos del mes</small><b style="color:var(--er)">${fmt(totalExp)}</b></div>
+          <div><small>Utilidad neta real</small><b style="color:${net>=0?'var(--ok)':'var(--er)'}">${fmt(net)}</b></div>
+        </div>
+        <div class="ajpro-card">
+          <div class="ajpro-row" style="margin-bottom:6px">
+            <input id="aj-exp-desc" class="ajpro-inp" placeholder="Ej: Publicidad Meta, gasolina moto, empaques...">
+            <input id="aj-exp-amt" type="number" class="ajpro-inp" style="max-width:140px" placeholder="Valor COP">
+            <button class="ajpro-btn" onclick="ajProAddExp()">+ Agregar</button>
+          </div>
+          <div class="ajpro-row" style="margin-bottom:0">
+            <button class="ajpro-btn sec" onclick="ajProExportMes()">⬇ Exportar cierre mensual (.xlsx)</button>
+            <span class="ajpro-muted">Incluye hojas: Resumen, Ventas y Gastos.</span>
+          </div>
+        </div>
+        <div>
+          ${exps.length ? exps.map((x,idx)=>`
+            <div class="ajpro-card" style="display:flex;justify-content:space-between;align-items:center">
+              <div><b>${escH(x.desc)}</b><div class="ajpro-muted">${escH(x.date)}</div></div>
+              <div style="display:flex;align-items:center;gap:10px"><b>${fmt(x.amount)}</b><button class="ajpro-btn del" onclick="ajProDelExp('${x.id}')">🗑</button></div>
+            </div>`).join('') : '<p class="ajpro-muted">Aún no hay gastos registrados este mes.</p>'}
+        </div>`;
+    } else if(curTab==='trm'){
+      const trm = getTrm();
+      el.innerHTML = `
+        <div class="ajpro-card">
+          <div class="ajpro-row">
+            <label style="font-size:13px;font-weight:600">TRM del día (USD → COP):</label>
+            <input id="aj-trm-val" type="number" class="ajpro-inp" style="max-width:140px" value="${trm}" oninput="ajProCalcTrm()">
+          </div>
+          <div class="ajpro-row">
+            <input id="aj-trm-usd" type="number" step="0.01" class="ajpro-inp" placeholder="Costo en USD (ej: 45)" oninput="ajProCalcTrm()">
+            <input id="aj-trm-mgn" type="number" class="ajpro-inp" style="max-width:120px" value="30" placeholder="% margen" oninput="ajProCalcTrm()">
+          </div>
+          <div id="aj-trm-out" class="ajpro-kpi" style="margin-bottom:0">
+            <div><small>Costo en COP</small><b id="aj-trm-cop">$0</b></div>
+            <div><small>Precio sugerido</small><b id="aj-trm-sug" style="color:var(--ok)">$0</b></div>
+            <div><small>Ganancia est.</small><b id="aj-trm-gan">$0</b></div>
+          </div>
+        </div>
+        <p class="ajpro-muted">La TRM se guarda en este dispositivo y se usa como referencia rápida para cotizaciones con proveedores en dólares.</p>`;
+      window.ajProCalcTrm();
+    } else if(curTab==='stock'){
+      const cat = Sref.cat || [];
+      el.innerHTML = cat.length ? cat.slice(0,80).map((p,i)=>`
+        <div class="ajpro-card" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <div><b>${escH(p.name||p.title||'Producto')}</b><div class="ajpro-muted">Precio: ${fmt(p.price||0)}${p.code?' · Cód: '+escH(p.code):''}</div></div>
+          <div class="ajpro-stock">
+            <button class="ajpro-btn sec" onclick="ajProStock(${i},-1)">−</button>
+            <b style="min-width:26px;text-align:center">${Number(p.stock)||0}</b>
+            <button class="ajpro-btn sec" onclick="ajProStock(${i},1)">+</button>
+          </div>
+        </div>`).join('') : '<p class="ajpro-muted">No hay productos en tu catálogo todavía.</p>';
+    }
+  }
+
+  window.ajProSearch = function(q){
+    const res = document.getElementById('ajpro-res');
+    if(!res) return;
+    const Sref = window.S || {sales:[]};
+    const needle = String(q||'').trim().toLowerCase();
+    const list = (Sref.sales||[]).filter(s=>{
+      if(!needle) return true;
+      const hay = [s.num, s.client, s.phone, s.notes, ...(s.items||[]).map(i=>[i.name,i.serial,i.imei].join(' '))].join(' ').toLowerCase();
+      return hay.includes(needle);
+    }).slice(0, 25);
+
+    if(!list.length){ res.innerHTML = '<p class="ajpro-muted">Sin resultados para esa búsqueda.</p>'; return; }
+    res.innerHTML = list.map(s=>{
+      const tot = (s.items||[]).reduce((a,i)=>a+(Number(i.qty)||1)*(Number(i.price)||0),0) - (Number(s.disc)||0);
+      const paid = (s.payments||[]).reduce((a,p)=>a+(Number(p.amount)||0),0);
+      const bal = Math.max(0, tot - paid);
+      const phone = String(s.phone||'').replace(/\D/g,'');
+      const waNum = phone ? (phone.length===10?'57'+phone:phone) : '';
+      const msg = `Hola ${s.client||''}, te comparto el detalle de tu comprobante ${s.num||''} en AJ GAMER STORE.%0ATotal: ${fmt(tot)}%0A${bal>0?'Saldo pendiente: '+fmt(bal)+'%0A%0A'+encodeURIComponent(WA_PAY_TEXT.replace(/\\n/g,'\n')):'Estado: Pagado ✅'}`;
+      const label = s.type==='C'?'Cotización':'Recibo';
+      return `<div class="ajpro-card">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap">
+          <div>
+            <b>${label} ${escH(s.num||'')}</b> · ${escH(s.client||'Cliente')}
+            <div class="ajpro-muted">${escH(s.date||'')} · Total: <b>${fmt(tot)}</b>${bal>0?' · <span style="color:var(--er)">Saldo: '+fmt(bal)+'</span>':' · <span style="color:var(--ok)">Pagado</span>'}</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            ${waNum?`<a class="ajpro-btn wa" href="https://wa.me/${waNum}?text=${msg}" target="_blank" rel="noopener" style="text-decoration:none">WhatsApp</a>`:''}
+            <button class="ajpro-btn sec" onclick="ajProDup('${s.id}')">Duplicar</button>
+          </div>
+        </div>
+      </div>`;
+    }).join('');
+  };
+
+  window.ajProDup = function(id){
+    const Sref = window.S;
+    if(!Sref) return;
+    const orig = (Sref.sales||[]).find(x=>x.id===id);
+    if(!orig) return;
+    const copy = JSON.parse(JSON.stringify(orig));
+    copy.id = 's_' + Date.now();
+    copy.date = (typeof today==='function'?today():new Date().toISOString().slice(0,10));
+    copy.payments = [];
+    copy.num = (copy.num||'DUP') + '-C';
+    Sref.sales.unshift(copy);
+    if(typeof save==='function') save();
+    if(typeof render==='function') render();
+    if(typeof toast==='function') toast('Venta duplicada como borrador');
+    ajProSearch(document.getElementById('ajpro-q')?.value||'');
+  };
+
+  window.ajProAddExp = function(){
+    const d = (document.getElementById('aj-exp-desc')?.value||'').trim();
+    const a = Number(document.getElementById('aj-exp-amt')?.value||0);
+    if(!d || !a) return;
+    const arr = getExp();
+    arr.unshift({id:'e_'+Date.now(), desc:d, amount:a, date:(typeof today==='function'?today():new Date().toISOString().slice(0,10))});
+    setExp(arr);
+    renderBody();
+    if(typeof toast==='function') toast('Gasto registrado');
+  };
+
+  window.ajProDelExp = function(id){
+    setExp(getExp().filter(x=>x.id!==id));
+    renderBody();
+  };
+
+  window.ajProCalcTrm = function(){
+    const trm = Number(document.getElementById('aj-trm-val')?.value||getTrm());
+    setTrm(trm);
+    const usd = Number(document.getElementById('aj-trm-usd')?.value||0);
+    const mgn = Number(document.getElementById('aj-trm-mgn')?.value||0);
+    const cop = usd * trm;
+    const sug = cop * (1 + mgn/100);
+    const elC = document.getElementById('aj-trm-cop');
+    const elS = document.getElementById('aj-trm-sug');
+    const elG = document.getElementById('aj-trm-gan');
+    if(elC) elC.textContent = fmt(cop);
+    if(elS) elS.textContent = fmt(sug);
+    if(elG) elG.textContent = fmt(sug - cop);
+  };
+
+  window.ajProStock = function(idx, delta){
+    const Sref = window.S;
+    if(!Sref || !Sref.cat || !Sref.cat[idx]) return;
+    Sref.cat[idx].stock = Math.max(0, (Number(Sref.cat[idx].stock)||0) + delta);
+    if(typeof save==='function') save();
+    renderBody();
+  };
+
+  window.ajProExportMes = function(){
+    if(typeof XLSX==='undefined'){ alert('Librería Excel no disponible'); return; }
+    const m = curMonth();
+    const Sref = window.S || {sales:[]};
+    const salesM = (Sref.sales||[]).filter(s=>s.type!=='C' && (s.date||'').startsWith(m));
+    const exps = getExp().filter(x=>(x.date||'').startsWith(m));
+    const totalExp = exps.reduce((a,b)=>a+(Number(b.amount)||0),0);
+    const rowsVentas = salesM.map(s=>{
+      const rev = (s.items||[]).reduce((a,i)=>a+(Number(i.qty)||1)*(Number(i.price)||0),0) - (Number(s.disc)||0);
+      const cost = (s.items||[]).reduce((a,i)=>a+(Number(i.qty)||1)*(Number(i.cost)||0),0);
+      return { Fecha:s.date, Comprobante:s.num, Cliente:s.client, Total:rev, Costo:cost, UtilidadBruta:rev-cost };
+    });
+    const totalRev = rowsVentas.reduce((a,r)=>a+r.Total,0);
+    const totalGross = rowsVentas.reduce((a,r)=>a+r.UtilidadBruta,0);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet([
+      { Concepto:'Mes', Valor:m },
+      { Concepto:'Ingresos Totales', Valor:totalRev },
+      { Concepto:'Utilidad Bruta', Valor:totalGross },
+      { Concepto:'Gastos del Negocio', Valor:totalExp },
+      { Concepto:'Utilidad Neta Real', Valor:totalGross - totalExp }
+    ]), 'Resumen');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(rowsVentas), 'Ventas');
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(exps.map(e=>({Fecha:e.date, Concepto:e.desc, Valor:e.amount}))), 'Gastos');
+    XLSX.writeFile(wb, `AJ-GAMER-STORE-Cierre-${m}.xlsx`);
+  };
+})();
+</script>
+
 </body>
 </html>
