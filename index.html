@@ -719,13 +719,132 @@ function rRep(){
   <section class="card"><table><tr><th>Mes</th><th class="n">Total</th><th class="n">Utilidad</th><th class="n">Margen</th></tr>${rows.map(m=>`<tr><td>${m.l}</td><td class="n">${fmt(m.v)}</td><td class="n">${fmt(m.u)}</td><td class="n">${m.v?Math.round(m.u/m.v*100):0}%</td></tr>`).join('')}</table></section>`;
 }
 
-const CT={'Chasis':['Formato','Color'],'Monitor':['Tamaño','Frecuencia','Panel'],'Celular / Tablet':['RAM','Almacenamiento'],'Otro':[]};
+const CT={
+  'Chasis':['Formato','Color'],
+  'Monitor':['Tamaño','Frecuencia','Panel'],
+  'Celular / Tablet':['RAM','Almacenamiento'],
+  'Periféricos':['Tipo','Conexión'],
+  'Audio / Diademas':['Conexión','Compatibilidad'],
+  'Otro':[]
+};
 const BLANK='data:image/gif;base64,R0lGODlhAQABAAAAACw=';
-function cGrid(){return S.cat.length?`<div class="pg">${S.cat.map(p=>`<div class="pc" onclick="editP('${p.id}')"><img src="${p.img||BLANK}" alt=""><b>${esc(p.name)}</b><div class="muted">${esc(p.cat||'')} · Stock ${p.stock||0}</div><div>${fmt(p.p||0)}</div></div>`).join('')}</div>`:'<div class="card empty">Catálogo vacío.</div>'}
-function editP(id){cd=id==='new'?{id:'',name:'',cat:'Chasis',code:'',tp:'ser',b:'',c:0,p:0,stock:0,specs:[],img:''}:JSON.parse(JSON.stringify(S.cat.find(x=>x.id===id)));ceid=id;render()}
+
+function cGrid(){
+  return S.cat.length
+    ? `<div class="pg">${S.cat.map(p=>`
+        <div class="pc" onclick="editP('${p.id}')">
+          <img src="${esc(p.img||BLANK)}" onerror="this.src=BLANK" alt="">
+          <b>${esc(p.name)}</b>
+          <div class="muted">${esc(p.cat||'')} · Stock ${p.stock||0}</div>
+          <div>${fmt(p.p||0)}</div>
+        </div>`).join('')}</div>`
+    : '<div class="card empty">Catálogo vacío.</div>';
+}
+
+function editP(id){
+  cd = id==='new'
+    ? {id:'',name:'',cat:'Periféricos',code:'',tp:'ser',b:'',c:0,p:0,stock:0,specs:[],img:''}
+    : JSON.parse(JSON.stringify(S.cat.find(x=>x.id===id)));
+  ceid = id;
+  render();
+}
+
 function drawSp(){}
-function saveP(){if(!(cd.name||'').trim())return toast('Falta nombre');const p={...cd,name:cd.name.trim(),c:+cd.c||0,p:+cd.p||0,stock:+cd.stock||0};if(!p.id){p.id=Date.now().toString(36);S.cat.push(p)}else{const i=S.cat.findIndex(x=>x.id===p.id);if(i>=0)S.cat[i]=p}save();ceid=null;cd=null;render();toast('Guardado')}
-function rCat(){if(ceid!==null&&cd)return `<section class="card"><h2>${ceid==='new'?'Nuevo producto':'Editar producto'}</h2><div class="grid"><label>Nombre<input value="${esc(cd.name)}" oninput="cd.name=this.value"></label><label>Código<input value="${esc(cd.code||'')}" oninput="cd.code=this.value"></label><label>Stock<input type="number" value="${cd.stock||0}" oninput="cd.stock=+this.value"></label><label>Costo<input type="number" value="${cd.c||''}" oninput="cd.c=+this.value"></label><label>Precio venta<input type="number" value="${cd.p||''}" oninput="cd.p=+this.value"></label></div><div class="bar" style="margin-top:12px"><button class="pri" onclick="saveP()">Guardar</button><button onclick="ceid=null;cd=null;render()">Cancelar</button></div></section>`;return `<div class="bar"><button class="pri" onclick="editP('new')">+ Nuevo producto</button></div>${cGrid()}`}
+
+// Comprime la imagen a máx. 600px para no saturar localStorage ni Supabase
+function onCatImg(inp){
+  const f = inp.files && inp.files[0];
+  inp.value = '';
+  if(!f) return;
+  const rd = new FileReader();
+  rd.onload = e => {
+    const im = new Image();
+    im.onload = () => {
+      const MAX = 600;
+      let w = im.width, h = im.height;
+      if(w > MAX || h > MAX){
+        if(w > h){ h = Math.round(h * MAX / w); w = MAX; }
+        else { w = Math.round(w * MAX / h); h = MAX; }
+      }
+      const cv = document.createElement('canvas');
+      cv.width = w; cv.height = h;
+      cv.getContext('2d').drawImage(im, 0, 0, w, h);
+      cd.img = cv.toDataURL('image/webp', 0.8);
+      render();
+      toast('Foto cargada');
+    };
+    im.onerror = () => toast('No se pudo leer la imagen');
+    im.src = e.target.result;
+  };
+  rd.readAsDataURL(f);
+}
+
+function delP(id){
+  if(!confirm('¿Eliminar este producto del catálogo?')) return;
+  S.cat = S.cat.filter(x=>x.id!==id);
+  save();
+  ceid = null; cd = null;
+  render();
+  toast('Producto eliminado');
+}
+
+function saveP(){
+  if(!(cd.name||'').trim()) return toast('Falta nombre');
+  const p = {...cd, name:cd.name.trim(), c:+cd.c||0, p:+cd.p||0, stock:+cd.stock||0};
+  if(!p.id){
+    p.id = Date.now().toString(36);
+    S.cat.push(p);
+  } else {
+    const i = S.cat.findIndex(x=>x.id===p.id);
+    if(i>=0) S.cat[i] = p;
+  }
+  save();
+  ceid = null; cd = null;
+  render();
+  toast('Guardado');
+}
+
+function rCat(){
+  if(ceid!==null && cd){
+    const cats = Object.keys(CT);
+    return `<section class="card">
+      <h2>${ceid==='new'?'Nuevo producto':'Editar producto'}</h2>
+      <div style="display:flex;gap:14px;align-items:center;flex-wrap:wrap;margin-bottom:14px;padding:12px;border:1px solid var(--bd);border-radius:12px;background:var(--sf2)">
+        <img src="${esc(cd.img||BLANK)}" onerror="this.src=BLANK" alt="Vista previa" style="width:96px;height:96px;object-fit:contain;background:#0e111d;border-radius:10px;border:1px solid var(--bd)">
+        <div style="flex:1;min-width:200px">
+          <div class="bar" style="margin-bottom:8px">
+            <label class="btn pri" style="margin:0;cursor:pointer">
+              📷 Subir foto
+              <input type="file" accept="image/*" style="display:none" onchange="onCatImg(this)">
+            </label>
+            ${cd.img ? `<button class="danger" onclick="cd.img='';render()">Quitar foto</button>` : ''}
+          </div>
+          <label>O pegar enlace (URL) de la imagen
+            <input value="${cd.img && cd.img.startsWith('data:') ? '' : esc(cd.img||'')}" oninput="cd.img=this.value.trim()" placeholder="https://...">
+          </label>
+        </div>
+      </div>
+      <div class="grid">
+        <label>Nombre<input value="${esc(cd.name)}" oninput="cd.name=this.value"></label>
+        <label>Categoría
+          <select onchange="cd.cat=this.value">
+            ${cats.map(k=>`<option value="${esc(k)}" ${(cd.cat||'Otro')===k?'selected':''}>${esc(k)}</option>`).join('')}
+          </select>
+        </label>
+        <label>Código<input value="${esc(cd.code||'')}" oninput="cd.code=this.value"></label>
+        <label>Stock<input type="number" value="${cd.stock||0}" oninput="cd.stock=+this.value"></label>
+        <label>Costo<input type="number" value="${cd.c||''}" oninput="cd.c=+this.value"></label>
+        <label>Precio venta<input type="number" value="${cd.p||''}" oninput="cd.p=+this.value"></label>
+      </div>
+      <div class="bar" style="margin-top:12px">
+        <button class="pri" onclick="saveP()">Guardar</button>
+        <button onclick="ceid=null;cd=null;render()">Cancelar</button>
+        ${ceid!=='new' ? `<button class="danger" style="margin-left:auto" onclick="delP('${cd.id}')">Eliminar</button>` : ''}
+      </div>
+    </section>`;
+  }
+  return `<div class="bar"><button class="pri" onclick="editP('new')">+ Nuevo producto</button></div>${cGrid()}`;
+}
 
 const PM=['Transferencia','Nequi / Daviplata','Efectivo','Tarjeta','Contra entrega'];
 const paySum=s=>(s.pays||[]).reduce((a,x)=>a+(+x.v||0),0);
