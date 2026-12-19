@@ -612,8 +612,17 @@ function rNew(){
     <label>Nombre<input id="c_name" list="cl" value="${esc(draft.client.name)}" oninput="cName(this.value)"></label>
     ${F('doc','Cédula / NIT')}${F('phone','WhatsApp (con o sin 57)','tel')}${F('email','Correo','email')}${F('addr','Dirección')}${F('city','Ciudad / barrio')}
   </div>
-  <h3>Productos</h3><div id="rows"></div>
-  <button onclick="addRow()">+ Agregar producto</button>
+  <h3>Productos</h3>
+  <div class="bar" style="align-items:end;margin-bottom:10px">
+    <label style="flex:1;min-width:220px">Agregar producto en stock del catálogo
+      <select id="cat-pick" onchange="pickFromCat(this.value);this.value=''">
+        <option value="">— Seleccionar producto en stock —</option>
+        ${S.cat.filter(p=>(+p.stock||0)>0).sort((a,b)=>(a.name||'').localeCompare(b.name||'')).map(p=>`<option value="${p.id}">${esc(p.name)} · Stock: ${p.stock} · ${fmt(p.p||0)}</option>`).join('')}
+      </select>
+    </label>
+  </div>
+  <div id="rows"></div>
+  <button onclick="addRow()">+ Agregar producto manual</button>
   <h3>Gastos de la remisión (solo para ti)</h3><datalist id="gl"><option value="Envío"><option value="Comisión"><option value="Empaque"><option value="Publicidad"><option value="Otro"></datalist><div id="gxs"></div><button onclick="addGx()">+ Agregar gasto</button>
   <h3>Descuento (opcional)</h3><div class="grid"><label>Tipo<select onchange="dsd().t=this.value;totals()"><option value="p" ${dsd().t==='p'?'selected':''}>Porcentaje (%)</option><option value="c" ${dsd().t==='c'?'selected':''}>Valor en pesos (COP)</option></select></label><label>Valor<input type="number" inputmode="numeric" min="0" value="${dsd().v||''}" oninput="dsd().v=+this.value;totals()"></label></div>
   <div class="tt" id="tt"></div>
@@ -645,6 +654,30 @@ function setTp(i,v){draft.items[i].tp=v;drawRows()}
 function up(i,k,v){draft.items[i][k]=v;if(k==='d'){const p=S.cat.find(x=>x.name.trim().toLowerCase()===(v||'').trim().toLowerCase());if(p&&!draft.items[i].p){Object.assign(draft.items[i],{k:p.code||'',b:p.b||'',tp:p.tp||'ser',c:+p.c||0,p:+p.p||0});drawRows()}}if(k!=='d'&&k!=='b')totals()}
 function addRow(){draft.items.push({k:'',d:'',b:'',sn:'',tp:'ser',q:1,c:0,p:0});drawRows()}
 function rmRow(i){draft.items.splice(i,1);drawRows()}
+function pickFromCat(id){
+  if(!id) return;
+  const p = S.cat.find(x=>x.id===id);
+  if(!p) return;
+  const nuevo = {
+    pid: p.id,
+    k: p.code||'',
+    d: p.name||'',
+    b: p.b||'',
+    sn: '',
+    tp: p.tp||'ser',
+    q: 1,
+    c: +p.c||0,
+    p: +p.p||0,
+    maxS: +p.stock||0
+  };
+  if(draft.items.length===1 && !draft.items[0].d.trim() && !draft.items[0].p){
+    draft.items[0] = nuevo;
+  } else {
+    draft.items.push(nuevo);
+  }
+  drawRows();
+  toast('Agregado: '+p.name);
+}
 function totals(){const t=tot(draft),u=t.v-t.c-t.g,mp=t.v?Math.round(u/t.v*100):0,mn=minM();
   const al=t.v&&u<0?'Estás vendiendo con pérdida':(t.v&&mp<mn?`Margen bajo: ${mp}% (mínimo ${mn}%)`:'');
   $('#tt').innerHTML=`${t.dsc?`<div><span>Subtotal</span><b>${fmt(t.vb)}</b></div><div><span>Descuento</span><b>-${fmt(t.dsc)}</b></div>`:''}<div><span>Total a cobrar</span><b>${fmt(t.v)}</b></div><div><span>Costo bodega</span><b>${fmt(t.c)}</b></div>${t.g?`<div><span>Gastos</span><b>${fmt(t.g)}</b></div>`:''}<div><span>Utilidad${t.v?' ('+mp+'%)':''}</span><b>${fmt(u)}</b></div>${al?`<div style="flex-basis:100%;color:var(--er);font-weight:600">⚠ ${al}</div>`:''}`}
@@ -658,6 +691,16 @@ function saveSale(){
   const n=S.seq[tKey]=(S.seq[tKey]||0)+1;
   const s={id:Date.now().toString(36),num:(tKey==='C'?'C':'R')+'-'+String(n).padStart(4,'0'),type:tKey,date:ld(),client:{...d.client},items:items.map(i=>({...i,q:i.q||1})),paid:d.paid,method:d.method,note:d.note,due:d.due,wm:d.wm,vd:d.vd,gx:cleanGx(d.gx),ds:cleanDs(d.ds),st:'bodega',bp:false};
   if(tKey==='C'){s.paid=false;s.pays=[]}else{const T=tot(s).v,m=d.method||'Efectivo',dt=today();s.pays=d.paid?[{d:dt,v:T,m}]:((+d.abono>0)?[{d:dt,v:Math.min(Math.round(+d.abono),T),m}]:[]);syncPaid(s)}
+  if(tKey==='F'){
+    s.items.forEach(it=>{
+      const p = it.pid
+        ? S.cat.find(x=>x.id===it.pid)
+        : S.cat.find(x=>x.name.trim().toLowerCase()===(it.d||'').trim().toLowerCase());
+      if(p){
+        p.stock = Math.max(0, (+p.stock||0) - (+it.q||1));
+      }
+    });
+  }
   S.sales.push(s);if(convFrom){const q=S.sales.find(x=>x.id===convFrom);if(q)q.conv=s.num;convFrom=null}
   save();draft=newDraft();draft.type=tKey;go('new',s.id);
 }
@@ -843,7 +886,10 @@ function rCat(){
       </div>
     </section>`;
   }
-  return `<div class="bar"><button class="pri" onclick="editP('new')">+ Nuevo producto</button></div>${cGrid()}`;
+  return `<div class="bar" style="align-items:center">
+    <button class="pri" onclick="editP('new')">+ Nuevo producto</button>
+    <button class="cy" onclick="openCatPdf()">📄 Exportar Catálogo PDF</button>
+  </div>${cGrid()}`;
 }
 
 const PM=['Transferencia','Nequi / Daviplata','Efectivo','Tarjeta','Contra entrega'];
@@ -917,6 +963,96 @@ function showErr(e){console.error(e)}
 
 document.getElementById('lg').src=LOGO;
 fixAll();migrate();migBp();render();
+
+function openCatPdf(){
+  $('#ov').innerHTML = `
+  <div class="ovb">
+    <h2 style="margin-top:0">Exportar Catálogo en PDF</h2>
+    <div class="grid" style="margin-bottom:12px">
+      <label>Mostrar precios
+        <select id="cpdf-pre">
+          <option value="1">Sí, incluir precios</option>
+          <option value="0">No, solo especificaciones</option>
+        </select>
+      </label>
+      <label>Productos a incluir
+        <select id="cpdf-stk">
+          <option value="1">Solo productos en stock (&gt; 0)</option>
+          <option value="0">Todo el catálogo</option>
+        </select>
+      </label>
+      <label>Título del catálogo
+        <input id="cpdf-tit" value="${esc(S.store.ctitle||'CATÁLOGO GAMER')}">
+      </label>
+    </div>
+    <div class="bar" style="margin:0">
+      <button class="pri" onclick="exportCatPdf()">Generar y descargar PDF</button>
+      <button onclick="$('#ov').style.display='none'">Cancelar</button>
+    </div>
+  </div>`;
+  $('#ov').style.display = 'block';
+}
+
+async function exportCatPdf(){
+  if(!window.html2canvas || !(window.jspdf && window.jspdf.jsPDF)){
+    return toast('No cargó el generador de PDF.');
+  }
+  const showPrice = $('#cpdf-pre').value === '1';
+  const onlyStock = $('#cpdf-stk').value === '1';
+  const title = ($('#cpdf-tit').value || 'CATÁLOGO GAMER').trim();
+  const prods = (S.cat||[]).filter(p => !onlyStock || (+p.stock||0) > 0);
+  if(!prods.length) return toast('No hay productos para exportar con ese filtro.');
+
+  $('#ov').style.display = 'none';
+  toast('Generando Catálogo PDF…');
+
+  const wrap = document.createElement('div');
+  wrap.style.cssText = 'position:fixed;left:-9999px;top:0;width:794px;background:#0b0d17;color:#eef0ff;font-family:Inter,system-ui,sans-serif;padding:28px;box-sizing:border-box;';
+  wrap.innerHTML = `
+    <div style="display:flex;align-items:center;gap:16px;border-bottom:3px solid #7c5cff;padding-bottom:16px;margin-bottom:20px">
+      <img src="${LOGO}" style="width:68px;height:68px;border-radius:12px;border:1px solid #252b45;background:#000">
+      <div style="flex:1">
+        <div style="font:700 28px/1.1 Rajdhani,sans-serif;letter-spacing:.5px;color:#fff">${esc(S.store.name)}</div>
+        <div style="font:700 18px/1.2 Rajdhani,sans-serif;color:#22d3ee">${esc(title)}</div>
+        <div style="font-size:12px;color:#8e94b5;margin-top:2px">${esc(S.store.phone)} · @${esc(S.store.social||'aj.gamerstore')} · ${esc(S.store.addr)}</div>
+      </div>
+      <div style="text-align:right;font-size:12px;color:#8e94b5">
+        <div>${fdd(today())}</div>
+        <div style="color:#34d399;font-weight:600">${prods.length} producto${prods.length===1?'':'s'}</div>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:14px">
+      ${prods.map(p=>`
+        <div style="background:#131726;border:1px solid #252b45;border-radius:12px;padding:12px;display:flex;gap:12px;align-items:center">
+          <img src="${esc(p.img||BLANK)}" onerror="this.src='${BLANK}'" style="width:88px;height:88px;object-fit:contain;background:#0b0d17;border-radius:8px;border:1px solid #252b45;flex-shrink:0">
+          <div style="flex:1;min-width:0">
+            <div style="font-size:11px;color:#22d3ee;text-transform:uppercase;font-weight:600">${esc(p.cat||'Producto')}${p.code?' · '+esc(p.code):''}</div>
+            <div style="font-size:14px;font-weight:700;color:#fff;margin:3px 0">${esc(p.name)}</div>
+            <div style="font-size:11.5px;color:#8e94b5">Stock disponible: <b style="color:${(+p.stock||0)>0?'#34d399':'#f87171'}">${+p.stock||0}</b></div>
+            ${showPrice ? `<div style="font:700 18px Rajdhani,sans-serif;color:#34d399;margin-top:4px">${fmt(p.p||0)}</div>` : ''}
+          </div>
+        </div>
+      `).join('')}
+    </div>
+    <div style="margin-top:20px;padding-top:10px;border-top:1px dashed #252b45;text-align:center;font-size:11.5px;color:#8e94b5">
+      ${esc(S.store.cnote||'CONSULTAR POR DISPONIBILIDAD DE MODELOS Y COLORES')}
+    </div>
+  `;
+  document.body.appendChild(wrap);
+
+  try{
+    const cv = await html2canvas(wrap, {scale:2, backgroundColor:'#0b0d17', useCORS:true});
+    const W = 595, H = Math.round(W * cv.height / cv.width);
+    const pdf = new window.jspdf.jsPDF({unit:'pt', format:[W, Math.max(H, 842)], orientation:'p'});
+    pdf.addImage(cv.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, W, H);
+    await saveFile('Catalogo-AJ-GAMER-STORE-' + today() + '.pdf', pdf.output('arraybuffer'));
+  }catch(e){
+    console.error(e);
+    toast('Error al generar el catálogo PDF');
+  }finally{
+    wrap.remove();
+  }
+}
 
 /* ---------- Supabase ---------- */
 const SB_URL='https://abdltozorjhrncqgtazb.supabase.co';
