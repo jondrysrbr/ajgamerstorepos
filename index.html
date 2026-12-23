@@ -721,7 +721,7 @@ const kv=a=>'<div class="kv">'+a.filter(x=>x[1]).map(x=>`<i>${x[0]}</i><span>${e
 function rDoc(s){
   const t=tot(s),c=s.client,st=S.store,dt=fd(s),hr=s.date.slice(11,16),due=s.due?s.due.split('-').reverse().join('/'):dt;
   return `<div class="bar"><button onclick="go(tab)">← Volver</button><button onclick="mkImg('${s.id}')">Generar imagen</button>${s.type==='C'?`<button class="pri" onclick="startConv('${s.id}','F')">Convertir en remisión</button>`:`<button onclick="lbl=true;render()">Rótulo de envío</button>`}<button onclick="editSale('${s.id}')">Editar</button><button onclick="dupSale('${s.id}')">Repetir</button><button onclick="openL('${s.id}','wa')">WhatsApp</button><button class="pri" onclick="mkPdf('${s.id}')">Descargar PDF</button><button onclick="cp('${s.id}')">Copiar texto</button></div>
-  ${s.type==='C'?'':payCard(s)+envCard(s)+serCard(s)}
+  ${s.type==='C'?'':payCard(s)+bodCard(s)+envCard(s)+serCard(s)}
   <article id="doc"><div class="dh"><img src="${LOGO}" alt=""><div class="ti"><b>${esc(st.name)}</b><span>${esc(st.owner)}${st.nit?' · RUT '+st.nit:''}</span><span>${[st.phone,st.email].filter(Boolean).map(esc).join(' · ')}</span><span>${esc(st.addr)}</span></div><div class="nm"><b>${ttl(s)}</b><small>${s.num} · ${dt}</small></div></div><div class="ln"></div><div class="bd"><div class="two"><div class="bx"><h4>Cliente</h4>${kv([['Nombre',c.name],['Nit',c.doc],['Dirección',c.addr],['Ciudad',c.city],['Teléfono',c.phone]])}</div><div class="bx"><h4>Detalles</h4>${s.type==='C'?kv([['Emisión',dt],['Válida hasta',fdd(vdate(s))],['País',st.country],['Garantía',wmo(s)>0?wmo(s)+' meses':'']]):kv([['Fecha',dt+' · '+hr],['Vencimiento',due],['Forma de pago',s.paid?'Contado':'Crédito'],['País',st.country],['Garantía',wv(s)?'hasta '+fdd(wv(s))+' ('+wmo(s)+' meses)':'']])}</div></div><table><tr><th>Código</th><th>Descripción</th><th class="n">Cant.</th><th class="n">Valor unitario</th><th class="n">Total</th></tr>${s.items.map(i=>`<tr><td>${esc(i.k)}</td><td>${esc(i.d)}${idt(i)?`<div class="sm">${idt(i)}</div>`:''}</td><td class="n">${i.q}</td><td class="n">${fmtn(i.p)}</td><td class="n">${fmtn(i.q*i.p)}</td></tr>`).join('')}</table><div class="tot"><div class="tr"><i>${t.dsc?'Subtotal':'Valor bruto'}</i><span>${fmt(t.vb)}</span></div>${t.dsc?`<div class="tr"><i>Descuento</i><span>-${fmt(t.dsc)}</span></div>`:''}<div class="tn"><span>${s.type==='C'?'Total cotizado':'Neto a pagar'}</span><b>${fmt(t.v)}</b></div>${s.type==='C'?`<div class="st" style="color:#6b6785">Válida hasta ${fdd(vdate(s))}</div>`:`<div class="st ${s.paid?'ok':'wr'}">${s.paid?'Pagado ('+esc(s.method)+')':(paySum(s)>0?'Abonado '+fmt(paySum(s))+' · Saldo '+fmt(bal(s)):'Pendiente de pago')}</div>`}</div><div class="ft"><div class="bx">${st.pay?`<h4>Datos de pago</h4><div style="font-weight:600">${esc(st.pay)}</div>`:''}<div class="sm">${esc(st.obs)}${s.note?'<br>'+esc(s.note):''}</div></div><div class="bx qr"><img src="${L_QR}" width="92" height="92" alt="QR"><p><b>Escanea y deja tu recomendación</b><br>en Google.</p></div></div></div><div class="ln"></div><div class="fo"><span>${esc(st.name)}</span><span class="br"><img src="${L_INTEL}" alt="Intel"><img src="${L_AMD}" alt="AMD"></span></div></article>`;
 }
 async function saveFile(name,data){try{const blob=data instanceof Blob?data:new Blob([data]);const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);toast('Archivo descargado');return true}catch(e){toast('Error al descargar');return false}}
@@ -916,7 +916,32 @@ function setBp(s,on,date){S.bpays=S.bpays.filter(x=>x.sid!==s.id);if(on){const g
 function migBp(){S.sales.forEach(s=>{if(s.type!=='C'&&s.bp&&!S.bpays.some(x=>x.sid===s.id))setBp(s,true,s.date.slice(0,10))})}
 function bodData(){const m={},get=n=>m[n]||(m[n]={n,cost:0,paid:0});VS().forEach(s=>s.items.forEach(i=>{get(bkey(i.b)).cost+=i.q*i.c}));S.bpays.forEach(x=>{get(bkey(x.b)).paid+=+x.v||0});return Object.values(m).map(o=>({...o,saldo:Math.round(o.cost-o.paid)})).sort((a,b)=>b.saldo-a.saldo)}
 const bodTotal=()=>bodData().reduce((a,o)=>a+Math.max(0,o.saldo),0);
-function rBod(){const L=bodData();return L.length?L.map(o=>`<div class="card sale"><div><b>${esc(o.n)}</b><div class="muted">Costo ${fmt(o.cost)} · Pagado ${fmt(o.paid)}</div></div><div class="r"><b>${fmt(o.saldo)}</b></div></div>`).join(''):'<div class="card empty">Sin bodegas aún.</div>'}
+function toggleBp(id){
+  const s=S.sales.find(x=>x.id===id);
+  if(!s)return;
+  setBp(s,!s.bp);
+  save();
+  render();
+  toast(s.bp?'Bodega marcada como pagada':'Pago a bodega revertido');
+}
+function payBodSaldo(name){
+  const o=bodData().find(x=>x.n===name);
+  if(!o||o.saldo<=0)return;
+  if(!confirm('¿Marcar como pagado el saldo de '+fmt(o.saldo)+' a "'+name+'"?'))return;
+  S.bpays.push({id:uid(),sid:'',b:name,d:today(),v:o.saldo,m:'Pago bodega'});
+  // Marcar como pagadas las remisiones que tengan productos de esta bodega si el saldo queda en 0
+  VS().forEach(s=>{if(s.items.some(i=>bkey(i.b)===name))s.bp=true});
+  save();
+  render();
+  toast('Saldo de bodega pagado');
+}
+function bodCard(s){
+  const c=tot(s).c;
+  if(!(c>0))return '';
+  const bnames=[...new Set(s.items.map(i=>bkey(i.b)))].join(', ');
+  return `<div class="card"><h3 style="margin-top:0">Pago a bodega (${esc(bnames)})</h3><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><div>Costo total: <b>${fmt(c)}</b> · Estado: <span class="chip ${s.bp?'ok':'wr'}">${s.bp?'Pagado a bodega':'Pendiente'}</span></div><button class="${s.bp?'danger':'pri'}" onclick="toggleBp('${s.id}')">${s.bp?'Desmarcar pago a bodega':'Marcar pagado a bodega'}</button></div></div>`;
+}
+function rBod(){const L=bodData();return L.length?L.map(o=>`<div class="card sale"><div><b>${esc(o.n)}</b><div class="muted">Costo ${fmt(o.cost)} · Pagado ${fmt(o.paid)}</div></div><div class="r"><b>${fmt(o.saldo)}</b></div><div class="acts">${o.saldo>0?`<button class="pri" onclick="payBodSaldo('${esc(o.n).replace(/'/g,"\\'")}')">Marcar saldo pagado</button>`:`<span class="chip ok">Al día</span>`}</div></div>`).join(''):'<div class="card empty">Sin bodegas aún.</div>'}
 function rGar(){return S.claims.length?S.claims.map(c=>`<div class="card"><b>${esc(c.cn)}</b> · ${esc(c.prod)} (${esc(c.est)})</div>`).join(''):'<div class="card empty">No hay reclamos abiertos.</div>'}
 function rShop(){const st=S.store,F=(k,l)=>`<label>${l}<input value="${esc(st[k])}" oninput="S.store.${k}=this.value;save()"></label>`;return `<section class="card"><div class="grid">${F('owner','Titular')}${F('name','Nombre')}${F('nit','RUT / NIT')}${F('phone','Teléfono')}${F('email','Correo')}${F('addr','Dirección')}</div><label style="margin-top:10px">Cuenta para pagos<textarea oninput="S.store.pay=this.value;save()">${esc(st.pay)}</textarea></label></section>`}
 async function cp(id){try{await navigator.clipboard.writeText(msg(S.sales.find(x=>x.id===id)));toast('Texto copiado')}catch(e){}}
@@ -933,7 +958,7 @@ let q='';
 function rows(){
   const t=q.trim().toLowerCase();
   const L=VS().filter(s=>(t||!mf||s.date.startsWith(mf))&&(!t||(s.num+' '+s.client.name+' '+s.items.map(i=>i.d+' '+(i.sn||'')).join(' ')).toLowerCase().includes(t))).sort((a,b)=>b.date.localeCompare(a.date));
-  return L.length?L.slice(0,lim).map(s=>{const t=tot(s);return `<div class="card sale"><div><b>${s.num}</b> · ${fd(s)}<br>${esc(s.client.name)}<div class="muted">${s.items.map(i=>esc(i.d)).join(', ')}</div></div><div class="r"><b>${fmt(t.v)}</b><div class="muted">Utilidad ${fmt(t.v-t.c-t.g)} (${mgp(t)}%)</div></div><div class="acts"><button class="chip ${s.paid?'ok':'wr'}" onclick="cobrar('${s.id}')">${s.paid?'Cobrado':'Debe '+fmt(bal(s))}</button><button class="chip ${stOf(s)==='entregado'?'ok':'cy'}" onclick="adv('${s.id}')">${ST[stOf(s)]}</button><button onclick="go('list','${s.id}')">Ver</button><button onclick="editSale('${s.id}')">Editar</button><button class="danger" onclick="del('${s.id}')">${arm===s.id?'¿Seguro?':'Eliminar'}</button></div></div>`}).join(''):'<div class="card empty">No hay remisiones con este filtro.</div>';
+  return L.length?L.slice(0,lim).map(s=>{const t=tot(s);return `<div class="card sale"><div><b>${s.num}</b> · ${fd(s)}<br>${esc(s.client.name)}<div class="muted">${s.items.map(i=>esc(i.d)).join(', ')}</div></div><div class="r"><b>${fmt(t.v)}</b><div class="muted">Utilidad ${fmt(t.v-t.c-t.g)} (${mgp(t)}%)</div></div><div class="acts"><button class="chip ${s.paid?'ok':'wr'}" onclick="cobrar('${s.id}')">${s.paid?'Cobrado':'Debe '+fmt(bal(s))}</button><button class="chip ${stOf(s)==='entregado'?'ok':'cy'}" onclick="adv('${s.id}')">${ST[stOf(s)]}</button>${t.c>0?`<button class="chip ${s.bp?'ok':'er'}" onclick="toggleBp('${s.id}')">${s.bp?'Bodega paga':'Pagar bodega'}</button>`:''}<button onclick="go('list','${s.id}')">Ver</button><button onclick="editSale('${s.id}')">Editar</button><button class="danger" onclick="del('${s.id}')">${arm===s.id?'¿Seguro?':'Eliminar'}</button></div></div>`}).join(''):'<div class="card empty">No hay remisiones con este filtro.</div>';
 }
 function rList(){return `<section class="card"><div class="grid"><label>Mes<input type="month" value="${mf}" onchange="mf=this.value;render()"></label><label>Buscar<input value="${esc(q)}" oninput="q=this.value;$('#ls').innerHTML=rows()" placeholder="Cliente, producto, R-0001…"></label></div></section><div id="ls">${rows()}</div>`}
 function del(id){if(arm===id){S.sales=S.sales.filter(x=>x.id!==id);S.bpays=(S.bpays||[]).filter(x=>x.sid!==id);arm=null;saveLocal();flush();toast('Eliminado')}else arm=id;render()}
@@ -1060,10 +1085,10 @@ const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZ
 const SB_TABLE='ajgs_docs';
 let sb=null,known={},tm=null,busy=false,dirty=false,first=true;
 function setMode(m){const b=$('#mode');if(!b)return;b.textContent={cloud:'● Supabase en vivo',local:'● Solo local',error:'● Sin conexión'}[m];b.className='mode '+m}
-const docsOf=()=>{const d={meta:{seq:S.seq,store:S.store,expenses:S.expenses||[],sv:2}};S.sales.forEach(s=>{d['s_'+s.id]=s});S.cat.forEach(p=>{d['c_'+p.id]=p});return JSON.parse(JSON.stringify(d))};
+const docsOf=()=>{const d={meta:{seq:S.seq,store:S.store,expenses:S.expenses||[],bpays:S.bpays||[],sv:2}};S.sales.forEach(s=>{d['s_'+s.id]=s});S.cat.forEach(p=>{d['c_'+p.id]=p});return JSON.parse(JSON.stringify(d))};
 function queueSync(){if(!sb||first)return;clearTimeout(tm);tm=setTimeout(flush,600)}
 async function flush(){if(!sb)return;if(busy){dirty=true;return}busy=true;const d=docsOf();try{const upserts=[];for(const k of Object.keys(d)){const j=JSON.stringify(d[k]);if(known[k]!==j)upserts.push({id:k,data:d[k],updated_at:new Date().toISOString()})}const deletes=Object.keys(known).filter(k=>!k.startsWith('meta')&&!(k in d));if(upserts.length){const {error:upErr}=await sb.from(SB_TABLE).upsert(upserts,{onConflict:'id'});if(upErr)throw upErr;upserts.forEach(u=>{known[u.id]=JSON.stringify(u.data)})}if(deletes.length){const {error:delErr}=await sb.from(SB_TABLE).delete().in('id',deletes);if(delErr)throw delErr;deletes.forEach(k=>{delete known[k]})}setMode('cloud')}catch(e){setMode('error');console.error('Sync error:',e)}busy=false;if(dirty){dirty=false;queueSync()}}
-(async()=>{try{if(!window.supabase)return setMode('local');sb=window.supabase.createClient(SB_URL,SB_KEY);const {data,error}=await sb.from(SB_TABLE).select('id,data');if(error)return setMode('error');(data||[]).forEach(r=>{known[r.id]=JSON.stringify(r.data);const v=r.data;if(r.id==='meta'){S.seq=v.seq||S.seq;S.store={...DS,...(v.store||{})};if(Array.isArray(v.expenses))S.expenses=v.expenses}else if(r.id.startsWith('s_')){const i=S.sales.findIndex(x=>x.id===v.id);if(i>=0)S.sales[i]=v;else S.sales.push(v)}else if(r.id.startsWith('c_')){const i=S.cat.findIndex(x=>x.id===v.id);if(i>=0)S.cat[i]=v;else S.cat.push(v)}});setMode('cloud');first=false;saveLocal();render()}catch(e){setMode('local')}})();
+(async()=>{try{if(!window.supabase)return setMode('local');sb=window.supabase.createClient(SB_URL,SB_KEY);const {data,error}=await sb.from(SB_TABLE).select('id,data');if(error)return setMode('error');(data||[]).forEach(r=>{known[r.id]=JSON.stringify(r.data);const v=r.data;if(r.id==='meta'){S.seq=v.seq||S.seq;S.store={...DS,...(v.store||{})};if(Array.isArray(v.expenses))S.expenses=v.expenses;if(Array.isArray(v.bpays))S.bpays=v.bpays}else if(r.id.startsWith('s_')){const i=S.sales.findIndex(x=>x.id===v.id);if(i>=0)S.sales[i]=v;else S.sales.push(v)}else if(r.id.startsWith('c_')){const i=S.cat.findIndex(x=>x.id===v.id);if(i>=0)S.cat[i]=v;else S.cat.push(v)}});setMode('cloud');first=false;saveLocal();render()}catch(e){setMode('local')}})();
 
 /* ---------- Panel Interno Pro ---------- */
 (function(){
