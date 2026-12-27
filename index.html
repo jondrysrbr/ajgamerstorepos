@@ -9,6 +9,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="AJ Gamer Store">
 <meta name="mobile-web-app-capable" content="yes">
+<link id="apple-icon" rel="apple-touch-icon" href="">
 <link rel="manifest" href="data:application/manifest+json;charset=utf-8,%7B%22name%22%3A%20%22AJ%20GAMER%20STORE%20%5Cu00b7%20Remisiones%20y%20cotizaciones%22%2C%20%22short_name%22%3A%20%22AJ%20Gamer%20Store%22%2C%20%22start_url%22%3A%20%22.%22%2C%20%22display%22%3A%20%22standalone%22%2C%20%22background_color%22%3A%20%22%230b0d17%22%2C%20%22theme_color%22%3A%20%22%237c5cff%22%2C%20%22description%22%3A%20%22Control%20interno%20de%20remisiones%2C%20cotizaciones%2C%20gastos%20y%20cat%5Cu00e1logo%20-%20AJ%20GAMER%20STORE%22%7D">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Rajdhani:wght@600;700&display=swap" media="print" onload="this.media='all'">
@@ -310,6 +311,35 @@ td.n,th.n{text-align:right}
   main.content{padding:14px 12px 92px}
   .dash-2,.dash-2eq{grid-template-columns:1fr}
 }
+
+/* Barra inferior móvil (solo pantallas <= 860px) */
+#mob-nav{display:none}
+@media (max-width:860px){
+  input,select,textarea{font-size:16px !important}
+  #ajpro-bar{bottom:calc(74px + env(safe-area-inset-bottom,0px)) !important}
+  main.content{padding-bottom:calc(120px + env(safe-area-inset-bottom,0px)) !important}
+  #mob-nav{
+    display:grid;
+    grid-template-columns:repeat(5,1fr);
+    position:fixed;
+    left:0;right:0;bottom:0;
+    background:rgba(19,23,38,.96);
+    backdrop-filter:blur(12px);
+    -webkit-backdrop-filter:blur(12px);
+    border-top:1px solid var(--bd);
+    padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px));
+    z-index:9980;
+  }
+  :root[data-theme="light"] #mob-nav{background:rgba(255,255,255,.96)}
+  #mob-nav button{
+    display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
+    border:0;background:transparent;color:var(--mt);
+    padding:6px 2px;font-size:10.5px;font-weight:600;border-radius:10px;
+  }
+  #mob-nav button span.ic{font-size:18px;line-height:1}
+  #mob-nav button.on{color:var(--ac);background:var(--ac2)}
+}
+
 @media print{body *{visibility:hidden}#doc,#doc *{visibility:visible}#doc{position:absolute;left:0;top:0;width:100%;max-width:none;border:0;color:#000;background:#fff;box-shadow:none}}
 </style>
 </head>
@@ -349,6 +379,7 @@ td.n,th.n{text-align:right}
         <p id="page-sub">Resumen operativo de AJ GAMER STORE</p>
       </div>
       <div class="topbar-r">
+        <button onclick="pullFromCloud(true)" title="Sincronizar con Supabase">↻ Sincronizar</button>
         <button class="cy" onclick="ajProOpen('search')">🔎 Buscar</button>
         <button class="pri" onclick="draft=newDraft();draft.type='F';go('new')">+ Remisión</button>
         <button onclick="draft=newDraft();draft.type='C';go('new')">+ Cotización</button>
@@ -465,7 +496,7 @@ function go(t,id){warnSig=null;if(editId||convFrom){editId=null;convFrom=null;dr
 function render(){try{render0()}catch(e){showErr(e)}}
 function render0(){
   if(today()!==lastDay){lastDay=today();dayD=lastDay}
-  document.querySelectorAll('nav.side-nav button').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));updateBakBadge();
+  document.querySelectorAll('nav.side-nav button, #mob-nav button[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===tab));updateBakBadge();
   const meta=TITLES[tab]||['AJ GAMER STORE',''];
   if($('#page-title'))$('#page-title').textContent=view?'Detalle del documento':meta[0];
   if($('#page-sub'))$('#page-sub').textContent=view?'Vista previa, envío y control de pagos':meta[1];
@@ -751,7 +782,23 @@ function rDoc(s){
   ${s.type==='C'?'':payCard(s)+bodCard(s)+envCard(s)+serCard(s)}
   <article id="doc"><div class="dh"><img src="${LOGO}" alt=""><div class="ti"><b>${esc(st.name)}</b><span>${esc(st.owner)}${st.nit?' · RUT '+st.nit:''}</span><span>${[st.phone,st.email].filter(Boolean).map(esc).join(' · ')}</span><span>${esc(st.addr)}</span></div><div class="nm"><b>${ttl(s)}</b><small>${s.num} · ${dt}</small></div></div><div class="ln"></div><div class="bd"><div class="two"><div class="bx"><h4>Cliente</h4>${kv([['Nombre',c.name],['Nit',c.doc],['Dirección',c.addr],['Ciudad',c.city],['Teléfono',c.phone]])}</div><div class="bx"><h4>Detalles</h4>${s.type==='C'?kv([['Emisión',dt],['Válida hasta',fdd(vdate(s))],['País',st.country],['Garantía',wmo(s)>0?wmo(s)+' meses':'']]):kv([['Fecha',dt+' · '+hr],['Vencimiento',due],['Forma de pago',s.paid?'Contado':'Crédito'],['País',st.country],['Garantía',wv(s)?'hasta '+fdd(wv(s))+' ('+wmo(s)+' meses)':'']])}</div></div><table><tr><th>Código</th><th>Descripción</th><th class="n">Cant.</th><th class="n">Valor unitario</th><th class="n">Total</th></tr>${s.items.map(i=>`<tr><td>${esc(i.k)}</td><td>${esc(i.d)}${idt(i)?`<div class="sm">${idt(i)}</div>`:''}</td><td class="n">${i.q}</td><td class="n">${fmtn(i.p)}</td><td class="n">${fmtn(i.q*i.p)}</td></tr>`).join('')}</table><div class="tot"><div class="tr"><i>${t.dsc?'Subtotal':'Valor bruto'}</i><span>${fmt(t.vb)}</span></div>${t.dsc?`<div class="tr"><i>Descuento</i><span>-${fmt(t.dsc)}</span></div>`:''}<div class="tn"><span>${s.type==='C'?'Total cotizado':'Neto a pagar'}</span><b>${fmt(t.v)}</b></div>${s.type==='C'?`<div class="st" style="color:#6b6785">Válida hasta ${fdd(vdate(s))}</div>`:`<div class="st ${s.paid?'ok':'wr'}">${s.paid?'Pagado ('+esc(s.method)+')':(paySum(s)>0?'Abonado '+fmt(paySum(s))+' · Saldo '+fmt(bal(s)):'Pendiente de pago')}</div>`}</div><div class="ft"><div class="bx">${st.pay?`<h4>Datos de pago</h4><div style="font-weight:600">${esc(st.pay)}</div>`:''}<div class="sm">${esc(st.obs)}${s.note?'<br>'+esc(s.note):''}</div></div><div class="bx qr"><img src="${L_QR}" width="92" height="92" alt="QR"><p><b>Escanea y deja tu recomendación</b><br>en Google.</p></div></div></div><div class="ln"></div><div class="fo"><span>${esc(st.name)}</span><span class="br"><img src="${L_INTEL}" alt="Intel"><img src="${L_AMD}" alt="AMD"></span></div></article>`;
 }
-async function saveFile(name,data){try{const blob=data instanceof Blob?data:new Blob([data]);const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);toast('Archivo descargado');return true}catch(e){toast('Error al descargar');return false}}
+async function saveFile(name,data){
+  try{
+    const ext=(name.split('.').pop()||'').toLowerCase();
+    const mime={pdf:'application/pdf',png:'image/png',json:'application/json',xlsx:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}[ext]||'application/octet-stream';
+    const blob=data instanceof Blob?data:new Blob([data],{type:mime});
+    const file=new File([blob],name,{type:mime});
+    const isMob=/iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+    if(isMob && navigator.canShare && navigator.canShare({files:[file]}) && (ext==='pdf'||ext==='png')){
+      try{await navigator.share({files:[file],title:name});toast('Compartido');return true}catch(se){if(se&&se.name==='AbortError')return false}
+    }
+    const url=URL.createObjectURL(blob);
+    const a=document.createElement('a');
+    a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1500);
+    toast('Archivo descargado');return true;
+  }catch(e){toast('Error al descargar');return false}
+}
 async function mkPdf(id){const s=S.sales.find(x=>x.id===id);if(!window.html2canvas||!(window.jspdf&&window.jspdf.jsPDF))return toast('No cargó el generador de PDF.');toast('Generando PDF…');try{const cv=await html2canvas($('#doc'),{scale:2,backgroundColor:'#ffffff'}),W=595,H=Math.round(W*cv.height/cv.width),pdf=new window.jspdf.jsPDF({unit:'pt',format:[W,H],orientation:W>H?'l':'p'});pdf.addImage(cv.toDataURL('image/jpeg',0.92),'JPEG',0,0,W,H);await saveFile((lbl?'Rotulo':kind(s))+'-'+s.num+'.pdf',pdf.output('arraybuffer'))}catch(e){toast('Error al generar PDF')}}
 async function mkImg(id){const s=S.sales.find(x=>x.id===id);if(!window.html2canvas)return toast('No cargó el generador de imágenes.');toast('Generando imagen…');try{const cv=await html2canvas($('#doc'),{scale:2,backgroundColor:'#ffffff'});window._cv=cv;window._nm=(lbl?'Rotulo':kind(s))+'-'+s.num+'.png';$('#ov').innerHTML=`<div class="ovb"><img src="${cv.toDataURL('image/png')}" style="width:100%;background:#fff;border-radius:8px"><div class="bar" style="margin:10px 0 0"><button class="pri" onclick="window._cv.toBlob(b=>saveFile(window._nm,b))">Descargar</button><button onclick="$('#ov').style.display='none'">Cerrar</button></div></div>`;$('#ov').style.display='block'}catch(e){toast('Error al generar imagen')}}
 function editSale(id){const s=S.sales.find(x=>x.id===id);if(!s)return;draft=JSON.parse(JSON.stringify({type:s.type==='C'?'C':'F',client:{doc:'',phone:'',email:'',addr:'',city:'',...s.client},items:s.items.map(i=>({k:'',sn:'',b:'',c:0,...i,tp:tpOf(i)})),paid:s.paid,method:s.method||'Transferencia',note:s.note||'',due:s.due||'',wm:wmo(s),vd:s.vd||15,gx:s.gx||[],ds:s.ds||{t:'p',v:0}}));editId=id;tab='new';view=null;lbl=false;render();window.scrollTo(0,0)}
@@ -1083,6 +1130,7 @@ function fixAll(){S.sales=Array.isArray(S.sales)?S.sales:[];S.cat=Array.isArray(
 function showErr(e){console.error(e)}
 
 document.getElementById('lg').src=LOGO;
+const _ai=document.getElementById('apple-icon');if(_ai)_ai.href=LOGO;
 fixAll();migrate();migBp();render();
 
 function openCatPdf(){
@@ -1181,6 +1229,39 @@ const SB_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZ
 const SB_TABLE='ajgs_docs';
 let sb=null,known={},tm=null,busy=false,dirty=false,first=true;
 function setMode(m){const b=$('#mode');if(!b)return;b.textContent={cloud:'● Supabase en vivo',local:'● Solo local',error:'● Sin conexión'}[m];b.className='mode '+m}
+
+async function pullFromCloud(notify){
+  if(!sb){if(notify)toast('Sin conexión a Supabase');return}
+  if(notify)toast('Sincronizando…');
+  try{
+    const {data,error}=await sb.from(SB_TABLE).select('id,data');
+    if(error)throw error;
+    const ns=[],nc=[];
+    (data||[]).forEach(r=>{
+      known[r.id]=JSON.stringify(r.data);
+      const v=r.data;
+      if(r.id==='meta'){
+        S.seq=v.seq||S.seq;
+        S.store={...DS,...(v.store||{})};
+        if(Array.isArray(v.expenses))S.expenses=v.expenses;
+        if(Array.isArray(v.bpays))S.bpays=v.bpays;
+        if(Array.isArray(v.claims))S.claims=v.claims;
+        if(Array.isArray(v.stockLog))S.stockLog=v.stockLog;
+        if(v.lastBackup)S.lastBackup=v.lastBackup;
+      }else if(r.id.startsWith('s_'))ns.push(v);
+      else if(r.id.startsWith('c_'))nc.push(v);
+    });
+    if(ns.length||data.some(r=>r.id.startsWith('s_')))S.sales=ns;
+    if(nc.length||data.some(r=>r.id.startsWith('c_')))S.cat=nc;
+    setMode('cloud');saveLocal();render();
+    if(notify)toast('Datos actualizados desde la nube');
+  }catch(e){
+    setMode('error');
+    if(notify)toast('Error al sincronizar');
+    console.error(e);
+  }
+}
+
 const docsOf=()=>{const d={meta:{seq:S.seq,store:S.store,expenses:S.expenses||[],bpays:S.bpays||[],claims:S.claims||[],stockLog:S.stockLog||[],lastBackup:S.lastBackup||null,sv:3}};S.sales.forEach(s=>{d['s_'+s.id]=s});S.cat.forEach(p=>{d['c_'+p.id]=p});return JSON.parse(JSON.stringify(d))};
 function queueSync(){if(!sb||first)return;clearTimeout(tm);tm=setTimeout(flush,600)}
 async function flush(){if(!sb)return;if(busy){dirty=true;return}busy=true;const d=docsOf();try{const upserts=[];for(const k of Object.keys(d)){const j=JSON.stringify(d[k]);if(known[k]!==j)upserts.push({id:k,data:d[k],updated_at:new Date().toISOString()})}const deletes=Object.keys(known).filter(k=>!k.startsWith('meta')&&!(k in d));if(upserts.length){const {error:upErr}=await sb.from(SB_TABLE).upsert(upserts,{onConflict:'id'});if(upErr)throw upErr;upserts.forEach(u=>{known[u.id]=JSON.stringify(u.data)})}if(deletes.length){const {error:delErr}=await sb.from(SB_TABLE).delete().in('id',deletes);if(delErr)throw delErr;deletes.forEach(k=>{delete known[k]})}setMode('cloud')}catch(e){setMode('error');console.error('Sync error:',e)}busy=false;if(dirty){dirty=false;queueSync()}}
@@ -1228,5 +1309,14 @@ async function flush(){if(!sb)return;if(busy){dirty=true;return}busy=true;const 
   window.ajProStock=function(i,d){if(!S.cat[i])return;const p=S.cat[i];p.stock=Math.max(0,(+p.stock||0)+d);logStock(p,d,'Panel Pro');save();renderBody();if(tab==='cat')render()};
 })();
 </script>
+
+<nav id="mob-nav" aria-label="Navegación móvil">
+  <button data-t="hoy" onclick="go('hoy')"><span class="ic">📊</span><span>Inicio</span></button>
+  <button data-t="new" onclick="draft=newDraft();draft.type='F';go('new')"><span class="ic">➕</span><span>Nueva</span></button>
+  <button data-t="list" onclick="go('list')"><span class="ic">📄</span><span>Remis.</span></button>
+  <button data-t="cat" onclick="ceid=null;go('cat')"><span class="ic">🎮</span><span>Catálogo</span></button>
+  <button onclick="ajProOpen('gastos')"><span class="ic">⚡</span><span>Pro</span></button>
+</nav>
+
 </body>
 </html>
